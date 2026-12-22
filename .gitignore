@@ -1,0 +1,20 @@
+# 本地配置（含 AI 密钥，绝不入库）
+config.json
+
+# 运行产物 / 缓存
+_tmp/
+_last_results.json
+__pycache__/
+*.pyc
+*.log
+
+# 语音模型（换电脑由 一键部署.bat 自动下载）
+models/
+
+# ffmpeg 二进制文件
+tools/ffmpeg-bin/
+
+# 盯盘工具运行环境与个人数据
+qc_monitor/node.exe
+qc_monitor/config.json
+qc_monitor/chrome-profile/

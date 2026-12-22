@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>千川视频工作台</title>
+<style>
+  :root{
+    --cream0:#FDFBF6;--cream1:#FAF5EA;--gold:#B8893B;--gold-soft:#D9B36A;--gold-pale:#F7EFDC;
+    --ink:#2E2A24;--ink2:#6B6256;--ink3:#9A8F7E;--card:#FFFDF8;--line:#EDE2CB;
+    --red:#C0503E;--red-pale:#FBEAE5;--green:#4E7A52;--green-pale:#E9F1E7;
+    --shadow:0 10px 34px -12px rgba(150,120,60,.22),0 2px 8px rgba(150,120,60,.08);
+    --serif:"Georgia","Songti SC",serif;
+    --sans:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:"JetBrains Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);color:var(--ink);line-height:1.6;
+    background:radial-gradient(1200px 600px at 8% -5%,#FFF9EC 0%,transparent 55%),
+      radial-gradient(1000px 700px at 100% 0%,#FBF3E2 0%,transparent 50%),var(--cream0);
+    min-height:100vh}
+
+  /* ===== 应用外壳：侧栏 + 主区 ===== */
+  .app{display:grid;grid-template-columns:222px minmax(0,1fr);max-width:1480px;margin:0 auto;min-height:100vh}
+  .sidebar{position:sticky;top:0;height:100vh;padding:26px 15px 20px;display:flex;flex-direction:column;
+    background:linear-gradient(170deg,#FFFBF0 0%,#FBF4E4 100%);border-right:1px solid var(--line)}
+  .side-brand{display:flex;align-items:center;gap:11px;padding:0 9px 22px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+  .side-logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex-shrink:0;
+    background:linear-gradient(145deg,var(--gold-pale),#FFF6E3);border:1px solid var(--line);box-shadow:var(--shadow)}
+  .side-brand h1{font-family:var(--serif);font-size:16px;font-weight:700;line-height:1.25}
+  .side-brand p{font-size:10.5px;color:var(--ink3);margin-top:2px}
+  .nav-cap{font-size:10.5px;color:var(--ink3);font-weight:700;letter-spacing:1px;padding:0 11px 8px}
+  .nav-item{display:flex;align-items:center;gap:12px;padding:11px 13px;border-radius:11px;cursor:pointer;
+    font-size:13.5px;color:var(--ink2);margin-bottom:5px;transition:.2s;user-select:none;border:1px solid transparent}
+  .nav-item:hover{background:var(--gold-pale);color:var(--ink)}
+  .nav-item.on{background:linear-gradient(135deg,var(--gold),#A6792E);color:#fff;font-weight:700;
+    box-shadow:0 8px 20px -8px rgba(184,137,59,.6)}
+  .nav-item .ni{font-size:17px;line-height:1;width:22px;text-align:center}
+  .side-foot{margin-top:auto;padding:13px 10px 0;border-top:1px solid var(--line);font-size:10.5px;color:var(--ink3);line-height:1.7}
+  .side-foot b{color:var(--green)}
+
+  .main{padding:26px 34px 64px;min-width:0}
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+  .topbar .crumb{font-size:12px;color:var(--ink3)}
+  .topbar .crumb b{color:var(--ink);font-size:15px;font-family:var(--serif)}
+  .top-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  .status-badge{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;
+    background:var(--green-pale);color:var(--green);font-size:11.5px;font-weight:700}
+  .status-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
+
+  .btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 15px;
+    font-size:13px;cursor:pointer;color:var(--ink);font-family:var(--sans);transition:.2s;box-shadow:var(--shadow)}
+  .btn:hover{transform:translateY(-2px);border-color:var(--gold-soft)}
+  .btn.primary{background:linear-gradient(135deg,var(--gold),#A6792E);color:#fff;border-color:var(--gold);font-weight:700}
+  .btn.primary:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .btn.ghost{background:transparent}
+  .btn.sm{padding:6px 11px;font-size:12px}
+
+  /* ===== 通用卡片 ===== */
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);
+    padding:20px 22px;margin-bottom:17px}
+  .panel h2{font-size:15px;font-weight:700;display:flex;align-items:center;gap:9px;margin-bottom:15px}
+  .panel h2 .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0}
+  .sub-t{font-size:11px;color:var(--ink3);font-weight:400}
+  .list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+  .list-head h2{margin:0}
+  .head-tools{display:flex;gap:8px;flex-wrap:wrap}
+  .view{display:none}
+  .view.on{display:block;animation:fade .3s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* ===== 剪辑台：双栏 ===== */
+  .studio-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:17px;align-items:start}
+  @media(max-width:980px){.studio-grid{grid-template-columns:1fr}.app{grid-template-columns:1fr}
+    .sidebar{position:relative;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;padding:14px}
+    .side-brand{width:100%;padding-bottom:12px;margin-bottom:4px}.nav-cap{display:none}
+    .nav-item{margin:0;padding:8px 12px}.side-foot{display:none}.main{padding:20px 16px 50px}}
+
+  .count-pill{font-family:var(--mono);font-size:11px;color:var(--gold);background:var(--gold-pale);
+    border-radius:999px;padding:2px 9px;font-weight:400}
+  .vlist{display:flex;flex-direction:column;gap:8px;max-height:520px;overflow-y:auto;padding-right:4px}
+  .vlist::-webkit-scrollbar{width:7px}.vlist::-webkit-scrollbar-thumb{background:var(--gold-pale);border-radius:4px}
+  .vitem{display:flex;align-items:center;gap:11px;padding:10px 13px;background:#FFFCF5;border:1px solid var(--line);
+    border-radius:11px;transition:.2s;cursor:pointer;flex-wrap:wrap}
+  .vq{flex-basis:100%;font-size:11.5px;line-height:1.7;color:var(--ink2);padding-left:28px}
+  .vq .qi{display:inline-block;margin:2px 6px 2px 0;padding:2px 7px;border-radius:6px;font-size:11px}
+  .vq .qi.P0{background:var(--red-pale);color:var(--red)}
+  .vq .qi.P1{background:var(--gold-pale);color:#8A6522}
+  .vq .qok{color:var(--green)}
+  .qbtn{flex-shrink:0}
+  .vitem:hover{border-color:var(--gold-soft)}
+  .vitem.sel{background:var(--gold-pale);border-color:var(--gold-soft)}
+  .vitem input{accent-color:var(--gold);width:17px;height:17px;cursor:pointer;flex-shrink:0}
+  .vname{flex:1;font-size:12.8px;line-height:1.4;word-break:break-all}
+  .vmeta{font-family:var(--mono);font-size:11px;color:var(--ink3);white-space:nowrap;flex-shrink:0}
+  .empty{text-align:center;color:var(--ink3);padding:36px;font-size:13px}
+
+  /* 控制台 */
+  .console-panel{background:linear-gradient(160deg,#FFFDF7,#FFF8E9);border-color:var(--gold-pale)}
+  .ai-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:10px 0 12px;padding:9px 11px;background:#FFFDF6;border:1px dashed var(--gold-soft);border-radius:9px}
+  .ai-status{font-size:11px;color:var(--ink3);font-family:var(--mono)}
+  .ai-status.ok{color:var(--green)}.ai-status.bad{color:var(--red)}
+  .console-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .console-head h2{margin:0}
+  .sel-count{font-size:12px;font-weight:700;color:#7E5A1E;background:var(--gold-pale);border-radius:999px;padding:5px 12px}
+  .bigops{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.bigops{grid-template-columns:1fr}}
+  .bigbtn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;
+    border:1px solid var(--line);border-radius:16px;padding:17px 18px;cursor:pointer;
+    background:linear-gradient(140deg,#FFFBF0,#FFF6E2);color:var(--ink);box-shadow:var(--shadow);
+    transition:.2s;font-family:var(--sans)}
+  .bigbtn:hover{transform:translateY(-3px);border-color:var(--gold-soft);box-shadow:0 16px 34px -14px rgba(150,120,60,.4)}
+  .bigbtn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+  .bigbtn.main-op{background:linear-gradient(135deg,var(--gold),#A6792E);color:#fff;border-color:var(--gold)}
+  .bigbtn.main-op .bs{color:#F6E9D2}
+  .bigbtn .bi{font-size:24px;line-height:1.2}
+  .bigbtn .bt{font-size:17px;font-weight:800}
+  .bigbtn .bs{font-size:11.5px;color:var(--ink2);line-height:1.5}
+  .console-row{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap;
+    padding-top:13px;border-top:1px dashed var(--line)}
+  .console-row label{font-size:12px;color:var(--ink2);font-weight:700}
+  .console-row .spacer{flex:1}
+  select{border:1px solid var(--line);border-radius:9px;padding:8px 11px;font-size:12.5px;background:#FFFCF5;font-family:var(--sans);cursor:pointer}
+  .prog-wrap{width:100%;height:9px;background:var(--gold-pale);border-radius:99px;overflow:hidden;margin-top:13px;display:none}
+  .prog-wrap.show{display:block}
+  .prog{height:100%;width:0;background:linear-gradient(90deg,var(--gold-soft),var(--gold));border-radius:99px;transition:width .4s cubic-bezier(.2,.9,.3,1.2)}
+
+  /* 配置 / 选项 */
+  .cfg-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:13px;align-items:end}
+  .fld label{display:block;font-size:12px;color:var(--ink2);font-weight:700;margin-bottom:5px}
+  .fld input{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:12.5px;
+    font-family:var(--mono);background:#FFFCF5;color:var(--ink)}
+  .fld input:focus{outline:none;border-color:var(--gold-soft)}
+  .path-row{display:flex;gap:7px;align-items:center}
+  .path-row input{flex:1;min-width:0}
+  .path-row .btn{flex:0 0 auto;white-space:nowrap;padding:9px 12px}
+  .opts{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:15px;padding-top:15px;border-top:1px dashed var(--line)}
+  .chip{display:inline-flex;align-items:center;gap:7px;background:#FFFCF5;border:1px solid var(--line);
+    border-radius:999px;padding:7px 13px;font-size:12.5px;cursor:pointer;transition:.2s;user-select:none}
+  .chip:hover{border-color:var(--gold-soft)}
+  .chip.on{background:var(--gold-pale);border-color:var(--gold-soft);color:#7E5A1E;font-weight:700}
+  .chip input{display:none}
+  .chip .box{width:15px;height:15px;border:1.5px solid var(--gold-soft);border-radius:4px;display:grid;place-items:center;background:#fff}
+  .chip.on .box{background:var(--gold);border-color:var(--gold)}
+  .chip.on .box::after{content:"✓";color:#fff;font-size:11px}
+
+  /* 日志 / 报告 */
+  .logbox{background:#2E2A24;color:#E9DCC0;border-radius:11px;padding:14px 16px;font-family:var(--mono);
+    font-size:11.8px;line-height:1.8;max-height:200px;overflow-y:auto;white-space:pre-wrap}
+  .logbox::-webkit-scrollbar{width:6px}.logbox::-webkit-scrollbar-thumb{background:#6B6256;border-radius:3px}
+  .report{font-size:12.5px}
+  .r-row{border-bottom:1px solid var(--line);padding:10px 0}
+  .r-row:last-child{border:none}
+  .r-name{font-weight:700;font-size:12.8px;margin-bottom:5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .badge{font-size:10px;padding:2px 8px;border-radius:999px;font-weight:700}
+  .badge.ok{background:var(--green-pale);color:var(--green)}
+  .badge.err{background:var(--red-pale);color:var(--red)}
+  .hit{background:var(--red-pale);border-left:3px solid var(--red);border-radius:6px;padding:6px 10px;margin:5px 0;font-size:12px}
+  .hit .t{font-family:var(--mono);font-size:10.5px;color:var(--red);margin-right:7px}
+  .hit .c{font-size:10px;color:#8A4A3E;margin-left:6px}
+  .no-hit{color:var(--ink3);font-size:12px}
+  .diffbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--ink2);
+    background:var(--gold-pale);border-radius:8px;padding:7px 10px;margin:6px 0;line-height:1.6}
+  .diffbar b{color:var(--ink);font-family:var(--mono);font-size:12px}
+  .edl{background:#FFFCF5;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:5px 0;font-size:11.5px}
+  .edl.changed{border-color:var(--gold);background:#FFF7E6}
+  .edl-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .edl-act{font-weight:700;font-size:10.5px;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .edl-act.cut{background:var(--red-pale);color:var(--red)}
+  .edl-act.keep{background:var(--green-pale);color:var(--green)}
+  .edl-act.notice{background:var(--gold-pale);color:#8A6522}
+  .edl-txt{color:var(--ink);font-weight:600}
+  .edl-t{font-family:var(--mono);font-size:10.5px;color:var(--ink3)}
+  .edl-why{color:var(--ink3);font-size:10.5px;margin-top:4px;line-height:1.6}
+  .edl-btn{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:6px;
+    padding:3px 9px;font-size:10.5px;cursor:pointer;font-family:var(--sans);white-space:nowrap}
+  .edl-btn:hover{border-color:var(--gold-soft);color:var(--gold)}
+  .edl-btn.on{background:var(--gold);color:#fff;border-color:var(--gold)}
+  .hidden{display:none}
+  /* ===== AI 学习规则弹层 ===== */
+  .modal-mask{position:fixed;inset:0;background:rgba(46,34,20,.34);backdrop-filter:blur(4px);z-index:130;
+    display:none;align-items:center;justify-content:center;padding:22px}
+  .modal-mask.show{display:flex}
+  .rules-modal{width:min(860px,100%);max-height:86vh;overflow:auto;background:linear-gradient(165deg,#FFFEFA,#FFF9EE);
+    border:1px solid var(--line);border-radius:20px;padding:24px 28px 20px;box-shadow:0 28px 90px -24px rgba(70,45,10,.45)}
+  .rules-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
+  .rules-kicker{font-family:var(--mono);font-size:10px;letter-spacing:1.8px;color:var(--gold);font-weight:700;margin-bottom:4px}
+  .rules-top h2{font-family:var(--serif);font-size:21px;letter-spacing:.3px;margin:0 0 5px;display:block}
+  .rules-summary{font-size:12.5px;color:var(--ink2);margin:8px 0 14px;line-height:1.7}
+  .learn-card{border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin-bottom:9px;background:var(--card)}
+  .learn-card.cut{border-color:#EFD2C7;background:linear-gradient(135deg,#FFF9F6,#FFFCF9)}
+  .learn-card.hint{border-color:var(--gold-pale);background:#FFFEF8}
+  .learn-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .learn-tag{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px}
+  .learn-tag.cut{background:var(--red-pale);color:var(--red)}
+  .learn-tag.hint{background:var(--gold-pale);color:#8A6522}
+  .learn-title{font-size:13.5px;font-weight:700;color:var(--ink)}
+  .learn-idx{font-family:var(--mono);font-size:10.5px;color:var(--ink3);margin-left:auto}
+  .learn-detail{font-size:12.5px;color:var(--ink2);line-height:1.65;margin-top:6px}
+  .learn-ex{font-size:11.5px;margin-top:7px;line-height:1.8;color:var(--ink3)}
+  .learn-ex b.cut{color:var(--red);font-weight:700}.learn-ex b.keep{color:var(--green);font-weight:700}
+  .learn-chip{display:inline-block;padding:1px 8px;border-radius:6px;background:#F7F1E4;color:var(--ink2);margin:2px 5px 2px 0}
+  .learn-chip.cut{background:#FBEAE5;color:#A44432}.learn-chip.keep{background:#EAF2E6;color:#3F6843}
+  .rules-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:14px;margin-top:14px}
+  .rules-msg{font-size:11.5px;color:var(--ink3);line-height:1.5}
+  .rules-src{font-size:11px;color:var(--ink3);line-height:1.9;margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+  .rules-src a{color:var(--gold);text-decoration:none;word-break:break-all}
+  .change-body{white-space:pre-wrap;font-size:13px;line-height:1.9;color:var(--ink2);background:#FFFCF5;
+    border:1px solid var(--line);border-radius:13px;padding:16px 18px;max-height:58vh;overflow:auto;font-family:var(--sans)}
+  .toast{position:fixed;top:18px;left:50%;transform:translateX(-50%) translateY(-80px);background:var(--ink);color:#fff;
+    padding:11px 20px;border-radius:10px;font-size:13px;z-index:99;transition:.35s cubic-bezier(.2,.9,.3,1.2);box-shadow:var(--shadow)}
+  .toast.show{transform:translateX(-50%) translateY(0)}
+
+  /* 词库 */
+  .lib-tip{font-size:12px;color:var(--ink3);margin:-4px 0 14px;line-height:1.65}
+  .lib-cats{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-height:560px;overflow-y:auto;padding-right:4px}
+  .cat{background:#FFFCF5;border:1px solid var(--line);border-radius:12px;padding:12px 13px}
+  .cat-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .cat-name{font-weight:700;font-size:13px;flex:1;border:none;background:transparent;color:var(--ink);font-family:var(--sans)}
+  .cat-name:focus{outline:none;border-bottom:1px solid var(--gold-soft)}
+  .lvl{font-size:10px;padding:2px 7px;border-radius:999px;font-weight:700;cursor:pointer;border:none}
+  .lvl.P0{background:var(--red-pale);color:var(--red)}
+  .lvl.P1{background:var(--gold-pale);color:#8A6522}
+  .cutsw{font-size:10.5px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--ink2);user-select:none;white-space:nowrap}
+  .cutsw input{accent-color:var(--gold);width:14px;height:14px;cursor:pointer}
+  .cat textarea{width:100%;min-height:58px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;
+    font-family:var(--sans);background:#fff;color:var(--ink);resize:vertical;line-height:1.7}
+  .cat textarea:focus{outline:none;border-color:var(--gold-soft)}
+  .cat .fix{font-size:11px;color:var(--ink3);margin-top:6px}
+  .cat .fix input{width:100%;border:none;border-bottom:1px dashed var(--line);background:transparent;font-size:11px;color:var(--ink2);padding:2px 0}
+  .cat .fix input:focus{outline:none;border-color:var(--gold-soft)}
+  .cat-del{border:none;background:transparent;color:var(--ink3);cursor:pointer;font-size:15px;padding:0 2px}
+  .cat-del:hover{color:var(--red)}
+  .lib-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+  .stat-pill{font-size:11.5px;color:var(--ink3);font-family:var(--mono)}
+  .alert{background:linear-gradient(135deg,var(--red-pale),#FDF3EA);border:1px solid #EDC4B6;border-radius:12px;
+    padding:11px 14px;margin-bottom:14px;font-size:12.5px;line-height:1.75;color:#8E3F2E}
+  .alert b{color:var(--red)}
+  .hit.P0{border-left:3px solid var(--red);background:var(--red-pale)}
+  .hit.P1{border-left:3px solid var(--gold-soft);background:#FFFBF0}
+  .hit .lvl-tag{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;margin-right:6px;vertical-align:middle}
+  .hit .lvl-tag.P0{background:var(--red);color:#fff}
+  .hit .lvl-tag.P1{background:var(--gold-soft);color:#fff}
+  .hit.dg{border-left:3px solid #2E9E7B!important;background:#EAF8F2!important}
+  .dg-note{display:block;margin-top:4px;font-size:11.5px;font-weight:700;color:#1E7A5C;
+    background:#D8F1E6;border:1px dashed #7CC9AC;border-radius:6px;padding:3px 8px}
+
+  /* 口播文案面板 */
+  .tr-box{background:#FFFCF5;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
+  .tr-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:9px;font-size:11.5px;color:var(--ink2)}
+  .tr-top b{color:var(--ink)}
+  .tr-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px;align-items:start}
+  @media(max-width:820px){.tr-grid{grid-template-columns:1fr}}
+  .tr-videos{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .tr-videos video{width:100%;border-radius:8px;background:#000;max-height:210px}
+  .tr-lbl{font-size:10.5px;color:var(--ink3);margin-bottom:3px}
+  .tr-tl{position:relative;height:22px;background:var(--gold-pale);border-radius:6px;cursor:pointer;overflow:hidden;margin-top:4px}
+  .tr-cut{position:absolute;top:0;bottom:0;background:var(--red);opacity:.5}
+  .tr-head{position:absolute;top:0;bottom:0;width:2px;background:var(--gold);left:0;box-shadow:0 0 0 1px rgba(255,255,255,.6)}
+  .tr-lines{max-height:330px;overflow-y:auto;padding-right:3px;display:flex;flex-direction:column;gap:3px}
+  .tr-lines::-webkit-scrollbar{width:6px}.tr-lines::-webkit-scrollbar-thumb{background:var(--gold-pale);border-radius:4px}
+  .tr-line{display:flex;gap:8px;align-items:flex-start;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:12px;line-height:1.6}
+  .tr-line:hover{background:var(--gold-pale)}
+  .tr-line.now{outline:1.5px solid var(--gold-soft);background:#FFF6E3}
+  .tr-line.cut{background:var(--red-pale);color:#933F30}
+  .tr-line.cut .tr-text{text-decoration:line-through;text-decoration-color:var(--red);opacity:.85}
+  .tr-line.notice{background:#FFFBF0;color:#8A6522}
+  .tr-line.keep{color:var(--ink)}
+  .tr-time{font-family:var(--mono);font-size:10.5px;color:var(--ink3);white-space:nowrap;flex-shrink:0;padding-top:1px}
+  .tr-tag{font-size:9.5px;font-weight:700;border-radius:4px;padding:1px 5px;white-space:nowrap;flex-shrink:0}
+  .tr-tag.cut{background:var(--red);color:#fff}.tr-tag.notice{background:var(--gold-soft);color:#fff}
+  .tr-tag.keep{background:var(--green-pale);color:var(--green)}
+  .tr-text{flex:1;word-break:break-word}
+  .tr-empty{color:var(--ink3);font-size:12px;padding:18px;text-align:center}
+  /* 逐句手动点选剪/留 */
+  .tr-line.mcut{background:var(--red-pale);color:#933F30}
+  .tr-line.mcut .tr-text{text-decoration:line-through;text-decoration-color:var(--red);opacity:.85}
+  .tr-line.mkeep{background:#EAF8F2;color:#1E7A5C}
+  .tr-pick{flex-shrink:0;border:1px solid var(--line);background:#fff;border-radius:6px;
+    font-size:10px;font-weight:700;padding:2px 7px;cursor:pointer;color:var(--ink3);white-space:nowrap}
+  .tr-pick:hover{border-color:var(--gold-soft)}
+  .tr-pick.on-cut{background:var(--red);color:#fff;border-color:var(--red)}
+  .tr-pick.on-keep{background:var(--green);color:#fff;border-color:var(--green)}
+  .tr-picks{display:flex;gap:2px}
+  .tr-pick.half{border-radius:6px 0 0 6px}
+  .tr-pick.half-r{border-radius:0 6px 6px 0}
+
+  /* 工具页 */
+  .tool-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  .tool-grid>div{min-width:0}
+  @media(max-width:820px){.tool-grid{grid-template-columns:1fr}.lib-cats{grid-template-columns:1fr}.cfg-grid{grid-template-columns:1fr}}
+  .pipe-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .pipe-grid .fld select,.pipe-grid .fld input{width:100%}
+  @media (max-width:900px){.pipe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:560px){.pipe-grid{grid-template-columns:1fr}}
+  .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;
+    border:2px dashed var(--gold-pale);border-radius:12px;padding:22px 18px;text-align:center;
+    background:#FFFDF7;cursor:pointer;transition:.2s;color:var(--ink2);font-size:13px;line-height:1.6}
+  .drop:hover{border-color:var(--gold-soft);background:var(--gold-pale)}
+  .drop input{display:none}
+  .drop .big{font-size:30px;display:block;margin-bottom:2px;line-height:1.2}
+  .ocr-out{margin-top:12px;font-size:12px}
+  .ocr-text{background:#FFFCF5;border:1px solid var(--line);border-radius:9px;padding:10px 12px;
+    font-size:12px;line-height:1.7;color:var(--ink2);max-height:120px;overflow-y:auto;white-space:pre-wrap;margin-bottom:8px}
+  textarea.tbox{width:100%;min-height:70px;border:1px solid var(--line);border-radius:9px;padding:9px 11px;
+    font-size:12.5px;font-family:var(--sans);background:#FFFCF5;color:var(--ink);resize:vertical}
+  textarea.tbox:focus{outline:none;border-color:var(--gold-soft)}
+  .intel-list{margin-top:10px;max-height:180px;overflow-y:auto}
+  .intel-item{display:flex;align-items:center;gap:9px;padding:7px 10px;background:#FFFCF5;border:1px solid var(--line);
+    border-radius:8px;margin-bottom:6px;font-size:12.5px}
+  .intel-item .w{font-weight:700;flex:1}
+  .intel-item .r{font-size:11px;color:var(--ink3)}
+  .intel-sum{font-size:11.5px;color:var(--ink3);line-height:1.7;background:#FFFCF5;border-radius:8px;padding:9px 11px;max-height:90px;overflow-y:auto;margin-top:8px}
+  .spin{display:inline-block;animation:rot 1s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  .sub-sep{border-top:1px dashed var(--line);margin:18px 0 0;padding-top:18px}
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+<div class="modal-mask" id="rulesMask" onclick="if(event.target===this)closeLearned()">
+  <div class="rules-modal">
+    <div class="rules-top">
+      <div>
+        <div class="rules-kicker">AI SELF-LEARNING NOTES</div>
+        <h2>📚 AI 学会的最新规则</h2>
+        <div class="sub-t" id="rulesMeta">加载中…</div>
+      </div>
+      <button class="btn sm" onclick="closeLearned()">关闭</button>
+    </div>
+    <div id="rulesBody"><div class="empty">正在读取 AI 学习笔记…</div></div>
+    <div class="rules-foot">
+      <button class="btn primary sm" id="relearnBtn" onclick="relearn()">🔄 让 AI 重新学习最新规则</button>
+      <span class="rules-msg" id="relearnMsg">AI 会通读内置的最新官方规则资料（2026-12-22 更新），再把学会的规则记进工作台。</span>
+    </div>
+  </div>
+</div>
+<div class="modal-mask" id="changelogMask" onclick="if(event.target===this)closeChangelog()">
+  <div class="rules-modal">
+    <div class="rules-top">
+      <div>
+        <div class="rules-kicker">CHANGELOG</div>
+        <h2>📋 更新日志</h2>
+        <div class="sub-t" id="changelogMeta">加载中…</div>
+      </div>
+      <button class="btn sm" onclick="closeChangelog()">关闭</button>
+    </div>
+    <div class="change-body" id="changelogBody">正在读取更新日志…</div>
+    <div class="rules-foot">
+      <span class="rules-msg">每次改动都会追加记录到工作台目录下的「更新日志.md」，忘记改过什么可回这里看。</span>
+    </div>
+  </div>
+</div>
+<div class="app">
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div class="side-logo">🎬</div>
+      <div><h1>千川视频工作台</h1><p>本地运行 · 成品自动入库</p></div>
+    </div>
+    <div class="nav-cap">工作区</div>
+    <div class="nav-item on" data-view="edit" onclick="showView('edit')"><span class="ni">🎞️</span>剪辑台</div>
+    <div class="nav-item" data-view="report" onclick="showView('report')"><span class="ni">📝</span>看报告</div>
+    <div class="nav-item" data-view="words" onclick="showView('words')"><span class="ni">🛡️</span>违禁词库</div>
+    <div class="nav-item" data-view="tools" onclick="showView('tools')"><span class="ni">⚙️</span>更多工具</div>
+    <div class="nav-item" onclick="openChangelog()"><span class="ni">📋</span>更新日志</div>
+    <div class="side-foot">流程：勾选素材 → 点剪辑按钮 → 看报告<br><b>全程本地处理，不上传云端</b></div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="crumb">工作区 / <b id="crumbTitle">剪辑台</b></div>
+      <div class="top-actions">
+        <span class="status-badge" id="runstatus">就绪</span>
+        <button class="btn ghost sm" onclick="openFolder('src')">📂 素材夹</button>
+        <button class="btn ghost sm" onclick="openFolder('out')">📂 成品夹</button>
+        <button class="btn sm" onclick="location.reload()">🔄 刷新</button>
+      </div>
+    </div>
+
+    <!-- ===== 剪辑台 ===== -->
+    <div class="view on" data-view="edit">
+      <div class="studio-grid">
+        <section class="panel">
+          <div class="list-head">
+            <h2><span class="dot"></span>素材队列 <span id="vcount" class="count-pill">加载中...</span></h2>
+            <div class="head-tools">
+              <button class="btn sm ghost" onclick="checkAll()">🩺 体检全部</button>
+              <button class="btn sm ghost" onclick="toggleAll()">全选 / 全不选</button>
+            </div>
+          </div>
+          <div class="vlist" id="vlist"><div class="empty">正在扫描素材目录...</div></div>
+        </section>
+
+        <section class="panel console-panel">
+          <div class="console-head">
+            <h2><span class="dot"></span>剪辑控制台</h2>
+            <span class="sel-count" id="selcount">已选 0 条</span>
+          </div>
+          <div class="bigops">
+            <button class="bigbtn main-op" id="fastBtn" onclick="startFast()">
+              <span class="bi">✂️</span><span class="bt">剪原片</span>
+              <span class="bs">只删违规句 · 和原片差不多（不去重、不混剪）</span>
+            </button>
+            <button class="bigbtn" id="dedupBtn" onclick="startDedup()">
+              <span class="bi">🔀</span><span class="bt">强去重</span>
+              <span class="bs">删违规句 + 强化去重（已有剪完原片直接复用，不再重复剪）· 改动明显（防查重）</span>
+            </button>
+          </div>
+          <div class="console-row">
+            <label>识别引擎</label>
+            <select id="fast_engine">
+              <option value="sensevoice">SenseVoice（最快，中文更准，推荐）</option>
+              <option value="small">Whisper small（兼容兜底）</option>
+            </select>
+            <span class="spacer"></span>
+            <button class="btn ghost sm" id="cancelBtn" onclick="cancelTask()" style="display:none">⏹ 停止</button>
+          </div>
+          <div class="ai-row" id="aiRow">
+            <label class="chip on" id="chip-ai"><input type="checkbox" id="ai_audit" checked><span class="box"></span>🤖 AI 智能判定（更宽松、结合语境，推荐）</label>
+            <span class="ai-status" id="aiStatus">检测中…</span>
+            <button class="btn ghost sm" onclick="testAI()" title="测试 AI 密钥是否可用">🔌 测试</button>
+            <button class="btn ghost sm" onclick="openLearned()" title="看看 AI 自己学习到的最新合规规则">📚 看AI学的规则</button>
+          </div>
+          <div class="prog-wrap" id="progWrap"><div class="prog" id="prog"></div></div>
+        </section>
+      </div>
+
+      <section class="panel" id="logPanel">
+        <h2><span class="dot"></span>运行日志</h2>
+        <div class="logbox" id="logbox">等待开始...</div>
+      </section>
+    </div>
+
+    <!-- ===== 报告 ===== -->
+    <div class="view" data-view="report">
+      <section class="panel" id="reportPanel">
+        <div class="list-head">
+          <h2><span class="dot"></span>剪辑决策报告 <span class="sub-t">逐句核对 · 与原片对比 · 可重剪</span></h2>
+          <button class="btn sm" onclick="location.href='/api/report'">⬇️ 导出报告</button>
+        </div>
+        <div class="report" id="report"></div>
+      </section>
+    </div>
+
+    <!-- ===== 词库 ===== -->
+    <div class="view" data-view="words">
+      <section class="panel">
+        <div class="list-head">
+          <h2><span class="dot"></span>违禁词库 <span id="libStat" class="stat-pill"></span></h2>
+          <div class="head-tools">
+            <button class="btn sm ghost" onclick="addCat()">＋ 添加分类</button>
+            <button class="btn sm primary" onclick="saveWords()">💾 保存词库</button>
+          </div>
+        </div>
+        <div class="alert">⚠️ <b>平台严打：大牌对标暗示</b> —— 同行男装达人号因口播"奥莱撤柜/某玛尼专柜/logo大家都认识"等话术，<b>今天被封二三十家（封7天）</b>。官方《发布/分享混淆品牌信息》细则：谐音变形词暗示品牌、与其他品牌对比、专柜同款无凭证，均属违规。已把这类话术加进词库并设为必剪，发布前务必过一遍。</div>
+        <p class="lib-tip">词、逗号、空格、换行分隔都行。<b>勾选「剪」</b>=命中即剪除；不勾=只在报告里提示。<b>P0 点一下可切 P1</b>（P0=平台严打，P1=有风险）。改完点「保存词库」立即生效，不用改代码、不用重启。</p>
+        <p class="lib-tip" style="background:#FFF6E3;border:1px solid var(--gold-pale);border-radius:8px;padding:7px 10px">💡 <b>价格/促销已升级为「认写法」智能识别</b>：不用死记词，像「七八十块、二十几块钱、20多块钱、1块钱、买一条再送一条、第二件半价、领券、99.9」这类写法都能自动抓到并剪掉（激进模式，宁可多剪）。「耳朵这一块、3.0防起雾」这类量词/型号不会误伤。想要自己决定剪哪句，去「看报告 → 口播文案」里逐句点 ✂剪 / ✓留。</p>
+        <div class="lib-cats" id="libCats"></div>
+        <div class="lib-bar">
+          <span class="stat-pill" id="libCount">加载中...</span>
+          <span style="flex:1"></span>
+          <button class="btn sm ghost" onclick="loadWords()">↺ 重新载入</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===== 更多工具 ===== -->
+    <div class="view" data-view="tools">
+      <section class="panel">
+        <h2><span class="dot"></span>路径设置</h2>
+        <div class="cfg-grid">
+          <div class="fld"><label>素材目录（原视频，只读不覆盖）</label><div class="path-row"><input id="src" value="" onchange="saveCfg()" placeholder="点右边「选择文件夹」"><button type="button" class="btn ghost sm" onclick="pickFolder('src')">📁 选择</button></div></div>
+          <div class="fld"><label>成品目录（新文件存这里）</label><div class="path-row"><input id="out" value="" onchange="saveCfg()" placeholder="点右边「选择文件夹」"><button type="button" class="btn ghost sm" onclick="pickFolder('out')">📁 选择</button></div></div>
+          <div class="fld"><label>去重模式</label>
+            <select id="mode" onchange="saveCfg()"><option value="subtle">轻度去重 · 无感（快，推荐日常用）</option><option value="aggressive">强力去重 · 改动明显（慢，疑似判重时用）</option></select>
+          </div>
+        </div>
+        <div class="cfg-grid" style="margin-top:10px;grid-template-columns:1fr">
+          <div class="fld"><label>卖点高亮词 / 品类词（可选，空格或逗号分隔；留空自动从素材文件名和话题标签提取）</label><input id="extra_keywords" onchange="saveCfg()" placeholder="例：松口袜 不勒腿 纯棉 恒源祥"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="tool-grid">
+          <div>
+            <h2><span class="dot"></span>主图 / 文案检查</h2>
+            <p class="lib-tip">上传主图自动识别图中文字，或直接粘贴标题/口播稿，一键查品牌露出和违禁词。同行封号重灾区就是主图和标题。</p>
+            <label class="drop" id="drop">
+              <input type="file" id="imgFile" accept="image/*" onchange="onImage(event)">
+              <span class="big">🖼️</span>点击上传主图 / 封面图（自动识别文字并检测）
+            </label>
+            <div style="margin-top:12px;font-size:12px;color:var(--ink2);font-weight:700">或直接粘贴文案：</div>
+            <textarea class="tbox" id="txtBox" placeholder="粘贴商品标题 / 口播稿，例：赶上奥莱撤柜，某玛尼专柜价格大家都清楚…"></textarea>
+            <button class="btn sm primary" style="margin-top:9px" onclick="checkTextOnly()">🔍 检查文案</button>
+            <div class="ocr-out" id="ocrOut"></div>
+          </div>
+          <div>
+            <h2><span class="dot"></span>同业情报 · 词库更新</h2>
+            <p class="lib-tip">一键抓取抖音电商最新规则解读和违规话术，跟当前词库比对，列出可能需要补的词。抓到后你勾选，一键补进词库。</p>
+            <button class="btn sm" id="intelBtn" onclick="fetchIntel()">📡 抓取最新规则情报</button>
+            <div class="intel-list" id="intelList"></div>
+            <div class="intel-sum hidden" id="intelSum"></div>
+            <button class="btn sm primary hidden" id="addIntelBtn" style="margin-top:8px" onclick="addIntelWords()">＋ 勾选补进词库</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="dot"></span>一键出片 · 原片清理 → 智能混剪包装</h2>
+        <p class="lib-tip">勾选素材后点按钮：先把每条素材清理成同样数量的「原片」（剪违规口播 / 擦字幕水印 / 修画面 / 轻度去重，10 条进 10 条出）；再自动混剪出约 80% 数量的不撞车成片。成品存到成品目录的「原片」和「混剪」子文件夹。</p>
+        <div class="pipe-grid">
+          <div class="fld"><label>混剪条数（留空=自动约80%）</label><input id="mixCount" type="number" min="1" max="50" placeholder="自动（10条→8条）"></div>
+          <div class="fld"><label>单条成片目标时长（秒）</label><input id="mixDur" type="number" min="10" max="60" value="22"></div>
+          <div class="fld"><label>字幕 / 水印擦除</label>
+            <select id="erase_mode"><option value="crop">自动裁掉字幕带（裁剪放大，最干净，推荐）</option><option value="delogo">自动擦除（模糊填充，保留原构图）</option><option value="off">不擦除</option></select>
+          </div>
+          <div class="fld"><label>配音方式</label>
+            <select id="voice_mode"><option value="original">原声口播（保留素材原声，推荐）</option><option value="tts">AI 配音（按字幕文案重新配音）</option></select>
+          </div>
+        </div>
+        <div class="opts" style="border-top:none;padding-top:6px;margin-top:10px">
+          <label class="chip on" id="chip-sub"><input type="checkbox" id="add_subtitle" checked><span class="box"></span>💬 自动字幕 + 花字高亮</label>
+          <label class="chip on" id="chip-bgm"><input type="checkbox" id="add_bgm" checked><span class="box"></span>🎵 自动配 BGM</label>
+          <label class="chip" id="chip-cover"><input type="checkbox" id="make_cover"><span class="box"></span>🖼 自动生成封面（可选，默认不生成，只要视频）</label>
+          <label class="chip on" id="chip-cleandedup"><input type="checkbox" id="clean_dedup" checked><span class="box"></span>🔀 原片也轻度去重</label>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn" id="pipelineBtn" onclick="startPipeline()">🎬 一键出片（原片→混剪）</button>
+          <button class="btn" id="mixOnlyBtn" onclick="startMixOnly()">✂️ 仅做混剪（跳过原片）</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="dot"></span>完整流程（体检 → 转写 → 剪词 → 去重 → 修正）</h2>
+        <p class="lib-tip">老版本「开始处理」的完整流程：画面体检、逐帧 OCR 巡检、字幕擦除、自动修正、去重全部跑一遍，最慢。日常用剪辑台的两个大按钮就够了。</p>
+        <div class="opts" style="border-top:none;padding-top:0;margin-top:0">
+          <label class="chip on" id="chip-cut"><input type="checkbox" id="do_cut" checked><span class="box"></span>✂️ 剪掉违禁口播</label>
+          <label class="chip on" id="chip-dedup"><input type="checkbox" id="do_dedup" checked><span class="box"></span>🔀 去重处理</label>
+          <label class="chip on" id="chip-fix"><input type="checkbox" id="auto_fix" checked><span class="box"></span>🛠 自动修正画面（剪黑屏/裁黑边/均衡音量）</label>
+          <label class="chip on" id="chip-frame"><input type="checkbox" id="frame_ocr" checked><span class="box"></span>🔤 巡检画面文字（字幕/贴纸/背景板）</label>
+        </div>
+        <div style="margin-top:12px">
+          <button class="btn" id="startBtn" onclick="startTask()">🚀 开始处理（完整流程）</button>
+        </div>
+      </section>
+    </div>
+
+  </main>
+</div>
+<script>
+let videos=[], cfg={}, words=[];
+const $=id=>document.getElementById(id);
+
+/* ===== 侧边导航 · 视图切换 ===== */
+function showView(v){
+  document.querySelectorAll('.view').forEach(function(x){x.classList.toggle('on',x.dataset.view===v)});
+  document.querySelectorAll('.nav-item').forEach(function(x){x.classList.toggle('on',x.dataset.view===v)});
+  try{localStorage.setItem('qcView',v)}catch(e){}
+  window.scrollTo({top:0,behavior:'smooth'});
+
+  var _cv={edit:'剪辑台',report:'看报告',words:'违禁词库',tools:'更多工具'};
+  var _ct=document.getElementById('crumbTitle');if(_ct)_ct.textContent=_cv[v]||'';
+}
+function initView(){
+  var v='edit';try{v=localStorage.getItem('qcView')||'edit'}catch(e){}
+  if(['edit','report','words','tools'].indexOf(v)<0)v='edit';
+  showView(v);
+}
+
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200)}
+function chipBind(chipId,inputId){const c=$(chipId),i=$(inputId);i.onchange=()=>c.classList.toggle('on',i.checked)}
+
+/* ===== 违禁词库 ===== */
+async function loadWords(){
+  try{
+    const d=await (await fetch('/api/words')).json();
+    words=d.words||[];
+    renderWords();
+  }catch(e){toast('词库加载失败: '+e.message)}
+}
+function renderWords(){
+  const box=$('libCats');
+  if(!words.length){box.innerHTML='<div class="empty">词库为空，点「添加分类」新建</div>';return}
+  box.innerHTML=words.map((w,i)=>`
+    <div class="cat" data-i="${i}">
+      <div class="cat-head">
+        <input class="cat-name" value="${esc(w.name)}" onchange="words[${i}].name=this.value">
+        <button class="lvl ${esc(w.level)}" title="点击切换 P0/P1" onclick="toggleLvl(${i})">${esc(w.level)}</button>
+        <label class="cutsw"><input type="checkbox" ${w.cut?'checked':''} onchange="words[${i}].cut=this.checked">剪</label>
+        <button class="cat-del" title="删除分类" onclick="delCat(${i})">✕</button>
+      </div>
+      <textarea placeholder="输入违禁词，逗号/空格/换行分隔" onchange="words[${i}].words=this.value">${esc(typeof w.words==='string'?w.words:(w.words||[]).join(' '))}</textarea>
+      <div class="fix">安全替换：<input value="${esc(w.fix||'')}" placeholder="可留空" onchange="words[${i}].fix=this.value"></div>
+    </div>`).join('');
+  const total=words.reduce((n,w)=>n+String(w.words||'').split(/[\s,，]+/).filter(Boolean).length,0);
+  const cutting=words.filter(w=>w.cut).length;
+  $('libCount').textContent=`共 ${words.length} 类 · ${total} 词 · ${cutting} 类设为剪除`;
+  $('libStat').textContent=`(${words.length}类/${total}词)`;
+}
+function toggleLvl(i){words[i].level=words[i].level==='P0'?'P1':'P0';renderWords()}
+function addCat(){words.push({name:'新分类',level:'P1',cut:true,words:'',fix:''});renderWords();
+  const box=$('libCats');box.scrollTop=box.scrollHeight;box.lastChild.querySelector('.cat-name').select()}
+function delCat(i){if(!confirm('删除「'+(words[i].name||'该分类')+'」？'))return;words.splice(i,1);renderWords()}
+async function saveWords(){
+  const normalized=words.map(w=>({...w,words:typeof w.words==='string'?w.words:(w.words||[]).join(' ')}));
+  try{
+    const d=await fetch('/api/words',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({words:normalized})}).then(r=>r.json());
+    if(!d.ok){toast(d.msg||'保存失败');return}
+    toast('✓ '+d.msg);
+    $('libCount').textContent=`已保存 · ${d.count} 类词库生效中`;
+  }catch(e){toast('保存失败: '+e.message)}
+}
+
+/* ===== 主图/文案检查 & 情报 ===== */
+/* 语境降级醒目提示：命中但因否定/疑问/免责语境保留，不剪，需人工确认 */
+function dgBadge(h){
+  if(!h.downgrade||!h.downgrade.length) return '';
+  const reasons=h.downgrade.map(d=>`${esc(d.cat)}：${esc(d.reason)}`).join('；');
+  return `<span class="dg-note">✓ 已保留未剪 · 语境存疑请确认（${reasons}）</span>`;
+}
+function hitClass(h){ return 'hit '+(h.level||'P1')+(h.downgrade&&h.downgrade.length?' dg':''); }
+function renderCheck(result, label){
+  const box=$('ocrOut');
+  const hits=result.hits||[];
+  let h='';
+  if(result.text) h+=`<div class="ocr-text"><b>识别到的文字：</b>\n${esc(result.text)}</div>`;
+  if(!hits.length){h+=`<div style="color:var(--green);font-size:12.5px">✓ ${label||'未发现违禁词/品牌露出'}</div>`}
+  else{
+    h+=`<div style="color:var(--red);font-weight:700;font-size:12.5px;margin-bottom:5px">⚠ 命中 ${hits.length} 处风险：</div>`;
+    h+=hits.map(x=>`<div class="${hitClass(x)}"><span class="lvl-tag ${x.level||'P1'}">${x.level||'P1'}</span>${esc(x.text)}<span class="c">${x.cats.join('/')}${x.words&&x.words.length?' · '+esc(x.words.join(',')):''}</span>${dgBadge(x)}</div>`).join('');
+  }
+  box.innerHTML=h;
+}
+async function onImage(e){
+  const f=e.target.files[0];if(!f)return;
+  const box=$('ocrOut');box.innerHTML='<span class="spin">⏳</span> 正在识别图片文字（首次加载模型约10秒）...';
+  const reader=new FileReader();
+  reader.onload=async()=>{
+    try{
+      const d=await fetch('/api/ocr',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({image:reader.result})}).then(r=>r.json());
+      if(!d.ok){box.innerHTML='<span style="color:var(--red)">'+(d.msg||'识别失败')+'</span>';return}
+      renderCheck(d);
+    }catch(err){box.innerHTML='<span style="color:var(--red)">失败: '+err.message+'</span>'}
+  };
+  reader.readAsDataURL(f);
+}
+async function checkTextOnly(){
+  const t=$('txtBox').value.trim();
+  if(!t){toast('请先粘贴文案');return}
+  const box=$('ocrOut');box.innerHTML='<span class="spin">⏳</span> 检查中...';
+  try{
+    const d=await fetch('/api/checktext',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:t})}).then(r=>r.json());
+    renderCheck(d);
+  }catch(err){box.innerHTML='<span style="color:var(--red)">失败: '+err.message+'</span>'}
+}
+let intelCands=[];
+async function fetchIntel(){
+  const btn=$('intelBtn');btn.disabled=true;btn.innerHTML='<span class="spin">⏳</span> 抓取中...';
+  try{
+    const d=await (await fetch('/api/intel')).json();
+    if(!d.ok){toast(d.msg||'抓取失败');return}
+    intelCands=d.candidates||[];
+    const list=$('intelList');
+    if(!intelCands.length){list.innerHTML='<div style="font-size:12px;color:var(--green);padding:8px 0">✓ 规则里的风险话术都已在你词库中，无需补充</div>'}
+    else{
+      list.innerHTML=intelCands.map((c,i)=>`<label class="intel-item"><input type="checkbox" class="ichk" value="${esc(c.word)}" checked><span class="w">${esc(c.word)}</span><span class="r">${esc(c.reason)}</span></label>`).join('');
+      $('addIntelBtn').classList.remove('hidden');
+    }
+    $('intelSum').textContent='来源摘要：'+(d.summary||'').slice(0,180)+'…';
+    $('intelSum').classList.remove('hidden');
+    toast('抓到 '+intelCands.length+' 个候选词');
+  }catch(err){toast('抓取失败: '+err.message)}
+  finally{btn.disabled=false;btn.innerHTML='📡 抓取最新规则情报'}
+}
+async function addIntelWords(){
+  const picked=[...document.querySelectorAll('.ichk:checked')].map(x=>x.value);
+  if(!picked.length){toast('没勾选任何词');return}
+  // 加到"大牌对标暗示"类
+  let target=words.find(w=>w.name==='大牌对标暗示')||words[0];
+  let arr=typeof target.words==='string'?target.words.split(/[\s,，]+/).filter(Boolean):(target.words||[]);
+  picked.forEach(w=>{if(!arr.includes(w))arr.push(w)});
+  target.words=arr.join(' ');
+  renderWords();
+  await saveWords();
+  $('addIntelBtn').classList.add('hidden');
+  toast('已补 '+picked.length+' 个词到「'+target.name+'」');
+}
+
+async function loadVideos(){
+  try{
+    const d=await (await fetch('/api/videos')).json();
+    videos=d.videos||[];cfg=d.cfg||{};
+    $('src').value=cfg.src||'';$('out').value=cfg.out||'';
+    if(cfg.mode)$('mode').value=cfg.mode;
+    $('extra_keywords').value=cfg.extra_keywords||'';
+    if(cfg.auto_fix!==undefined){$('auto_fix').checked=!!cfg.auto_fix;$('chip-fix').classList.toggle('on',!!cfg.auto_fix)}
+    if(cfg.ai_audit!==undefined){$('ai_audit').checked=!!cfg.ai_audit;$('chip-ai').classList.toggle('on',!!cfg.ai_audit)}
+    renderVideos();pollStatus();autoTestAI();
+  }catch(e){toast('加载失败: '+e.message)}
+}
+function renderVideos(){
+  const box=$('vlist');
+  if(!videos.length){box.innerHTML='<div class="empty">该目录没有 mp4 文件或路径不对，请检查上面的素材目录</div>';$('vcount').textContent='0 条';return}
+  box.innerHTML=videos.map((v,i)=>`
+    <div class="vitem" id="vi${i}">
+      <input type="checkbox" class="vchk" value="${esc(v.name)}" onchange="this.closest('.vitem').classList.toggle('sel',this.checked);updateSel()">
+      <span class="vname" onclick="this.parentNode.querySelector('.vchk').click()">${esc(v.name)}</span>
+      <span class="vmeta">${v.dur}s · ${v.size}MB</span>
+      <button class="btn sm ghost qbtn" onclick="checkOne(${i})">🩺 体检</button>
+      <div class="vq" id="vq${i}"></div>
+    </div>`).join('');
+  $('vcount').textContent=videos.length+' 条视频';
+}
+async function checkOne(i){
+  const v=videos[i], box=$('vq'+i);
+  box.innerHTML='<span class="spin">⏳</span> 正在体检...';
+  try{
+    const d=await (await fetch('/api/checkvideo?name='+encodeURIComponent(v.name))).json();
+    if(!d.ok){box.innerHTML='<span style="color:var(--red)">'+(d.msg||'体检失败')+'</span>';return}
+    const info=d.info||{};
+    let h=`<span style="color:var(--ink3);font-family:var(--mono);font-size:11px">${info.width||'?'}x${info.height||'?'} · ${info.fps||'?'}fps · ${info.dur||v.dur}s · 亮度${d.yavg!=null?d.yavg:'-'}</span> `;
+    if(!d.issues||!d.issues.length){h+='<span class="qok">✓ 画面体检通过</span>';}
+    else{h+=d.issues.map(x=>`<span class="qi ${x.level}">${esc(x.type)}：${esc(x.msg)}</span>`).join('');}
+    box.innerHTML=h;
+  }catch(e){box.innerHTML='<span style="color:var(--red)">体检失败: '+e.message+'</span>'}
+}
+async function checkAll(){
+  if(!videos.length){toast('没有视频');return}
+  for(let i=0;i<videos.length;i++){ await checkOne(i); }
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function selected(){return [...document.querySelectorAll('.vchk:checked')].map(x=>x.value)}
+function updateSel(){$('selcount').textContent='已选 '+selected().length+' 条'}
+function toggleAll(){const c=document.querySelectorAll('.vchk');const all=[...c].every(x=>x.checked);c.forEach(x=>{x.checked=!all;x.closest('.vitem').classList.toggle('sel',!all)});updateSel()}
+
+function pipePayload(mixOnly){
+  const p={files:selected(),src:$('src').value,out:$('out').value,mode:$('mode').value,
+    mix_count:$('mixCount').value?Number($('mixCount').value):0,
+    target_dur:Number($('mixDur').value||22),
+    voice_mode:$('voice_mode').value,
+    extra_keywords:$('extra_keywords').value||'',
+    add_subtitle:$('add_subtitle').checked,add_bgm:$('add_bgm').checked,
+    make_cover:$('make_cover').checked};
+  if(!mixOnly){p.erase_mode=$('erase_mode').value;p.clean_dedup=$('clean_dedup').checked}
+  return p;
+}
+async function startPipeline(){
+  const payload=pipePayload(false);
+  if(!payload.files.length){toast('请先在上方视频列表勾选素材');return}
+  try{
+    const d=await fetch('/api/pipeline/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json());
+    if(!d.ok){toast(d.msg||'启动失败');return}
+    setBusy(true);
+    $('cancelBtn').style.display='';$('progWrap').classList.add('show');
+    $('reportPanel').classList.add('hidden');
+    toast(d.msg||'已启动一键出片');
+    pollStatus();
+  }catch(e){toast('启动失败: '+e.message)}
+}
+async function startMixOnly(){
+  const payload=pipePayload(true);payload.mix_only=true;
+  if(!payload.files.length){toast('请先在上方视频列表勾选素材');return}
+  try{
+    const d=await fetch('/api/mix/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json());
+    if(!d.ok){toast(d.msg||'启动失败');return}
+    setBusy(true);
+    $('cancelBtn').style.display='';$('progWrap').classList.add('show');
+    $('reportPanel').classList.add('hidden');
+    toast(d.msg||'已启动仅混剪');
+    pollStatus();
+  }catch(e){toast('启动失败: '+e.message)}
+}
+async function startFast(){
+  const files=selected();
+  if(!files.length){toast('请先勾选视频');return}
+  const payload={files,src:$('src').value,out:$('out').value,
+    engine:$('fast_engine').value,
+    extra_keywords:$('extra_keywords').value||'',
+    do_cut:true};
+  try{
+    const d=await fetch('/api/fast/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json());
+    if(!d.ok){toast(d.msg||'启动失败');return}
+    setBusy(true);
+    $('cancelBtn').style.display='';$('progWrap').classList.add('show');
+    $('reportPanel').classList.add('hidden');
+    toast(d.msg||'已启动：剪原片');
+    pollStatus();
+  }catch(e){toast('启动失败: '+e.message)}
+}
+async function startDedup(){
+  const files=selected();
+  if(!files.length){toast('请先勾选视频');return}
+  const payload={files,src:$('src').value,out:$('out').value,
+    engine:$('fast_engine').value,
+    extra_keywords:$('extra_keywords').value||'',
+    mode:'aggressive',do_cut:true};
+  try{
+    const d=await fetch('/api/dedup/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json());
+    if(!d.ok){toast(d.msg||'启动失败');return}
+    setBusy(true);
+    $('cancelBtn').style.display='';$('progWrap').classList.add('show');
+    $('reportPanel').classList.add('hidden');
+    toast(d.msg||'已启动：强去重');
+    pollStatus();
+  }catch(e){toast('启动失败: '+e.message)}
+}
+function setBusy(b){
+  ['startBtn','pipelineBtn','mixOnlyBtn','fastBtn','dedupBtn'].forEach(id=>{if($(id))$(id).disabled=b});
+}
+async function startTask(){
+  const files=selected();
+  if(!files.length){toast('请先勾选视频');return}
+  const payload={files,src:$('src').value,out:$('out').value,mode:$('mode').value,
+    extra_keywords:$('extra_keywords').value||'',
+    do_cut:$('do_cut').checked,do_dedup:$('do_dedup').checked,auto_fix:$('auto_fix').checked,frame_ocr:$('frame_ocr').checked};
+  try{
+    const d=await fetch('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json());
+    if(!d.ok){toast(d.msg||'启动失败');return}
+    setBusy(true);$('cancelBtn').style.display='';$('progWrap').classList.add('show');
+    $('reportPanel').classList.add('hidden');
+    toast('已开始处理 '+files.length+' 条');
+    pollStatus();
+  }catch(e){toast('启动失败: '+e.message)}
+}
+async function cancelTask(){
+  await fetch('/api/cancel',{method:'POST'});toast('已发送停止指令');
+}
+async function openFolder(which){
+  const path=which==='src'?$('src').value:$('out').value;
+  await fetch('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path})});
+}
+async function saveCfg(){
+  // 改完立刻存盘，刷新页面不会还原
+  const payload={src:$('src').value.trim(),out:$('out').value.trim(),mode:$('mode').value,
+    extra_keywords:$('extra_keywords').value,auto_fix:$('auto_fix').checked,ai_audit:$('ai_audit').checked};
+  try{
+    const d=await (await fetch('/api/save-cfg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
+    if(d.ok){ videos=d.videos||videos; renderVideos(); toast('设置已保存'); }
+    else toast('保存失败: '+(d.msg||''));
+  }catch(e){toast('保存失败: '+e.message)}
+}
+async function pickFolder(which){
+  // 交给本机后端弹系统文件夹选择框（网页自身拿不到本地绝对路径）
+  try{
+    const d=await (await fetch('/api/pick?which='+which)).json();
+    if(d.ok && d.path){
+      $(which).value=d.path;
+      await saveCfg();
+      toast('已选择：'+d.path);
+    }else if(d.msg && d.msg!=='已取消选择'){ toast(d.msg); }
+  }catch(e){toast('选择文件夹失败: '+e.message)}
+}
+async function pollStatus(){
+  try{
+    const s=await (await fetch('/api/status')).json();
+    $('prog').style.width=(s.pct||0)+'%';
+    if(s.logs&&s.logs.length)$('logbox').textContent=s.logs.join('\n');
+    $('logbox').scrollTop=$('logbox').scrollHeight;
+    if(s.running){
+      const eta=s.eta?` · 预计还需 ${s.eta}`:'';
+      const el=s.elapsed?` (已用 ${s.elapsed})`:'';
+      $('runstatus').textContent=`${s.stage?s.stage+' · ':''}处理中 ${s.done||0}/${s.total||0}${eta}${el} · ${s.current||''}`;
+      setTimeout(pollStatus,1200);
+    }else{
+      $('runstatus').textContent=s.total?`上次结束 ${s.done}/${s.total}` : '';
+      setBusy(false);$('cancelBtn').style.display='none';
+      if(s.results&&s.results.length)renderReport(s.results);
+    }
+  }catch(e){setTimeout(pollStatus,3000)}
+}
+/* ==== 口播文案面板：逐句文稿 + 播放器联动（借鉴 rescript / transcriptcut 布局） ==== */
+let LAST_RESULTS=[];
+let REDECISIONS={};
+let SCRIPT_CACHE={};
+let SCRIPT_CUTS={};   // 逐句手动点选：{name:{lineIdx:'cut'|'keep'}}，与自动决策叠加
+function jsArg(s){return esc(s).replace(/'/g,"\\'")}
+function fmtT(s){s=Number(s)||0;const m=Math.floor(s/60),x=s-m*60;return m+':'+String(x.toFixed(1)).padStart(4,'0')}
+function trKey(r){return r.name||''}
+async function toggleScript(ri){
+  const box=$('scr-'+ri);if(!box)return;
+  if(!box.classList.contains('hidden')){box.classList.add('hidden');return}
+  box.classList.remove('hidden');
+  const r=LAST_RESULTS[ri];if(!r)return;
+  if(!SCRIPT_CACHE[trKey(r)]){
+    try{
+      const d=await fetch('/api/transcript?name='+encodeURIComponent(r.name)).then(x=>x.json());
+      SCRIPT_CACHE[trKey(r)]=d.transcript||[];
+    }catch(e){SCRIPT_CACHE[trKey(r)]=[]}
+  }
+  renderScriptPanel(ri);
+}
+function scriptDecision(r,line,i){
+  const s=Number(line[0]),e=Number(line[1]);
+  const manual=(SCRIPT_CUTS[r.name]||{})[i];
+  const edl=(r.edl||[]).find(x=>Math.abs(Number(x.start)-s)<0.35&&Math.abs(Number(x.end)-e)<0.35);
+  const auto=edl?( (REDECISIONS[r.name]||{})[edl.idx]||edl.decision):'keep';
+  const act=manual||auto;   // 手动点选覆盖自动决策
+  if(!edl)return {act,manual,tag:'',why:manual?(manual==='cut'?'你手动点了剪掉':'你手动点了保留'):'未命中违禁词，保留'};
+  return {act,manual,tag:(edl.level||'')+' '+((edl.cats||[]).join('/')),why:(manual?'你手动点选 · ':'')+(edl.reason||'')};
+}
+function pickScript(ri,i,act){
+  const r=LAST_RESULTS[ri];if(!r)return;
+  SCRIPT_CUTS[r.name]=SCRIPT_CUTS[r.name]||{};
+  const cur=SCRIPT_CUTS[r.name][i];
+  if(cur===act)delete SCRIPT_CUTS[r.name][i];   // 再点一次取消
+  else SCRIPT_CUTS[r.name][i]=act;
+  renderScriptPanel(ri);
+}
+function scriptManualCuts(ri){
+  // 收集所有手动点"剪"的句子区间 [[s,e],...]
+  const r=LAST_RESULTS[ri];const lines=SCRIPT_CACHE[trKey(r)]||[];const out=[];
+  Object.keys(SCRIPT_CUTS[r.name]||{}).forEach(k=>{
+    if(SCRIPT_CUTS[r.name][k]!=='cut')return;
+    const ln=lines[+k];if(ln)out.push([Number(ln[0]),Number(ln[1])]);
+  });
+  return out;
+}
+async function recutScript(ri){
+  const r=LAST_RESULTS[ri];if(!r)return;
+  const manualCuts=scriptManualCuts(ri);
+  const decisions=Object.entries(REDECISIONS[r.name]||{}).map(([idx,action])=>({idx:+idx,action}));
+  if(!manualCuts.length&&!decisions.length){toast('还没有点选任何一句要剪');return;}
+  const mode=r.mode==='dedup'?'dedup':'fast';
+  try{
+    const d=await fetch('/api/recut',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:r.name,decisions,manual_cuts:manualCuts,mode})}).then(r=>r.json());
+    toast(d.msg||'已提交重剪');
+    if(d.ok){SCRIPT_CUTS[r.name]={};REDECISIONS[r.name]={};setBusy(true);pollStatus();}
+  }catch(e){toast('重剪提交失败：'+e.message)}
+}
+function renderScriptPanel(ri){
+  const box=$('scr-'+ri);const r=LAST_RESULTS[ri];if(!box||!r)return;
+  const lines=SCRIPT_CACHE[trKey(r)]||[];
+  if(!lines.length){box.innerHTML='<div class="tr-empty">'+(r.reused_clean?'♻ 本条直接把剪完原片拿去做去重，没有重复转写、AI 和剪切（避免二次剪）。':'这条没有可用的口播文案（可能被跳过或未转写）。取消「断点续跑」重跑一次即可生成。')+'</div>';return}
+  const srcDur=r.src_dur||Math.max(...lines.map(x=>Number(x[1])||0),1);
+  const cuts=[];
+  (r.edl||[]).forEach(x=>(x.ranges||[]).forEach(p=>cuts.push([Number(p[0]),Number(p[1])])));
+  cuts.sort((a,b)=>a[0]-b[0]);
+  const bars=cuts.map(c=>`<div class="tr-cut" style="left:${(c[0]/srcDur*100).toFixed(2)}%;width:${Math.max(.4,(c[1]-c[0])/srcDur*100).toFixed(2)}%"></div>`).join('');
+  const rows=lines.map((ln,i)=>{
+    const d=scriptDecision(r,ln,i);
+    const tag={cut:'✂ 剪',notice:'⚠ 提示',keep:'✓ 留'}[d.act]||'✓ 留';
+    const mcut=SCRIPT_CUTS[r.name]&&SCRIPT_CUTS[r.name][i];
+    const cls=mcut==='cut'?'mcut':mcut==='keep'?'mkeep':d.act;
+    return `<div class="tr-line ${cls}" data-i="${i}" title="${esc(d.why)}" onclick="scriptSeek(${ri},${i})">
+      <span class="tr-time">${fmtT(ln[0])}</span><span class="tr-tag ${d.act}">${tag}</span>
+      <span class="tr-text">${esc(ln[2])}</span>
+      <span class="tr-picks" onclick="event.stopPropagation()">
+        <button class="tr-pick half ${mcut==='cut'?'on-cut':''}" title="点一下：剪掉这句（再点取消）" onclick="pickScript(${ri},${i},'cut')">✂剪</button>
+        <button class="tr-pick half-r ${mcut==='keep'?'on-keep':''}" title="点一下：保留这句（再点取消）" onclick="pickScript(${ri},${i},'keep')">✓留</button>
+      </span></div>`;
+  }).join('');
+  const nCut=lines.filter((ln,i)=>scriptDecision(r,ln,i).act==='cut').length;
+  const nManual=Object.keys(SCRIPT_CUTS[r.name]||{}).length;
+  const srcUrl='/api/media?kind=src&file='+encodeURIComponent(r.name+'.mp4');
+  const outUrl=r.out?('/api/media?kind=out&file='+encodeURIComponent(r.out)):'';
+  box.innerHTML=`<div class="tr-box">
+    <div class="tr-top"><b>📝 口播文案</b> · 共 ${lines.length} 句 · 剪除 <b style="color:var(--red)">${nCut}</b> 句${nManual?` · <b style="color:var(--gold)">手动点选 ${nManual} 句</b>`:''}
+      <span style="color:var(--ink3)">（点句子=跳转播放器；点右侧 ✂剪 / ✓留 = 自己决定剪哪句，再点一次取消）</span>
+      <span style="flex:1"></span>
+      <button class="btn sm ${nManual?'primary':''}" onclick="recutScript(${ri})">🔁 按我的选择重剪</button>
+      <button class="btn sm" onclick="copyScript(${ri})">📋 复制全文</button>
+      <button class="btn sm" onclick="downloadScript(${ri})">💾 导出TXT</button></div>
+    <div class="tr-grid">
+      <div class="tr-videos">
+        <div><div class="tr-lbl">原片（含被剪内容）</div><video id="srv${ri}" src="${srcUrl}" controls preload="metadata" playsinline></video></div>
+        ${outUrl?`<div><div class="tr-lbl">成片（实际投放版）</div><video id="sro${ri}" src="${outUrl}" controls preload="metadata" playsinline></video></div>`:''}
+        <div><div class="tr-lbl">原片时间轴 · 红色=剪除段</div>
+          <div class="tr-tl" id="srtl${ri}" onclick="scriptTimeline(${ri},event)">${bars}<div class="tr-head" id="srhd${ri}"></div></div></div>
+      </div>
+      <div class="tr-lines" id="srls${ri}">${rows}</div>
+    </div></div>`;
+  const vs=$('srv'+ri);
+  if(vs)vs.ontimeupdate=()=>{
+    const t=vs.currentTime,hd=$('srhd'+ri);
+    if(hd)hd.style.left=(t/srcDur*100)+'%';
+    const rowsEl=$('srls'+ri);
+    if(rowsEl){
+      let idx=-1;lines.forEach((ln,i)=>{if(Number(ln[0])<=t&&t<Number(ln[1]))idx=i});
+      rowsEl.querySelectorAll('.tr-line').forEach(el=>el.classList.remove('now'));
+      if(idx>=0){const el=rowsEl.querySelector('.tr-line[data-i="'+idx+'"]');if(el){el.classList.add('now');el.scrollIntoView({block:'nearest',behavior:'smooth'})}}
+    }
+  };
+}
+function scriptSeek(ri,i){
+  const r=LAST_RESULTS[ri],ln=(SCRIPT_CACHE[trKey(r)]||[])[i];if(!ln)return;
+  const vs=$('srv'+ri);if(vs){vs.currentTime=Math.max(0,Number(ln[0])-0.1);try{vs.play()}catch(e){}}
+  const vo=$('sro'+ri);
+  if(vo&&r.src_dur&&r.out_dur){
+    const cuts=(r.edl||[]).flatMap(x=>(x.ranges||[]).map(p=>[Number(p[0]),Number(p[1])])).sort((a,b)=>a[0]-b[0]);
+    let off=0;for(const c of cuts){if(Number(ln[0])>=c[1])off+=c[1]-c[0];else if(Number(ln[0])>=c[0]){off+=Number(ln[0])-c[0];break}else break}
+    vo.currentTime=Math.max(0,Math.min(r.out_dur,Number(ln[0])-off-0.1));
+  }
+  const rowsEl=$('srls'+ri);if(rowsEl){rowsEl.querySelectorAll('.tr-line').forEach(el=>el.classList.remove('now'));const el=rowsEl.querySelector('.tr-line[data-i="'+i+'"]');if(el)el.classList.add('now')}
+}
+function scriptTimeline(ri,ev){
+  const r=LAST_RESULTS[ri],el=$('srtl'+ri);if(!el)return;
+  const rect=el.getBoundingClientRect(),t=Math.max(0,Math.min(r.src_dur||1,(ev.clientX-rect.left)/rect.width*(r.src_dur||1)));
+  const vs=$('srv'+ri);if(vs)vs.currentTime=t;
+}
+function autoOpenScript(){
+  // 剪完自动展开第一条有剪辑决策的口播文案，省得用户再找按钮
+  const i=LAST_RESULTS.findIndex(r=>r&&r.name&&!r.stage&&(r.edl&&r.edl.length||r.cut));
+  if(i<0)return;
+  const box=$('scr-'+i);if(!box||!box.classList.contains('hidden'))return;
+  toggleScript(i);
+}
+function scriptText(ri){
+  const r=LAST_RESULTS[ri];return (SCRIPT_CACHE[trKey(r)]||[]).map(ln=>{
+    const d=scriptDecision(r,ln);const mark=d.act==='cut'?'[已剪] ':d.act==='notice'?'[提示] ':'';
+    return fmtT(ln[0])+' '+mark+ln[2];
+  }).join('\n');
+}
+function copyScript(ri){const t=scriptText(ri);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('✓ 口播文案已复制')).catch(()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();toast('✓ 口播文案已复制')})}
+function downloadScript(ri){
+  const r=LAST_RESULTS[ri],t='千川视频工作台 · 口播文案\n视频：'+r.name+'\n'+(r.out?'成片：'+r.out+'\n':'')+'————————————\n'+scriptText(ri)+'\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain;charset=utf-8'}));a.download=(r.name||'口播')+'_口播文案.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+function renderEdl(r){
+  const edl=r.edl||[];
+  if(!edl.length)return '';
+  const changed=REDECISIONS[r.name]||{};
+  const rows=edl.map(x=>{
+    const act=changed[x.idx]||x.decision;
+    const label={cut:'✂ 剪除',keep:'✓ 保留',notice:'⚠ 提示'}[act]||act;
+    const rng=(x.ranges||[]).map(p=>`${Number(p[0]).toFixed(1)}-${Number(p[1]).toFixed(1)}s`).join('、');
+    const isChg=act!==x.decision;
+    return `<div class="edl${isChg?' changed':''}">
+      <div class="edl-head">
+        <span class="edl-act ${act}">${label}</span>
+        <span class="edl-t">${x.start}-${x.end}s</span>
+        <span class="edl-txt">${esc(x.text)}</span>
+        <span style="font-size:10px;color:var(--ink3)">${x.level} ${esc((x.cats||[]).join('/'))}</span>
+        <span style="flex:1"></span>
+        <button class="edl-btn ${act==='keep'?'on':''}" onclick="setDecision('${jsArg(r.name)}',${x.idx},'keep')">保留</button>
+        <button class="edl-btn ${act==='cut'?'on':''}" onclick="setDecision('${jsArg(r.name)}',${x.idx},'cut')">剪除</button>
+      </div>
+      <div class="edl-why">原因：${esc(x.reason||'')}${rng?`　·　实际剪除 ${rng}（${x.cut_sec}s，${x.mode}）`:''}</div>
+    </div>`;
+  }).join('');
+  const nCut=edl.filter(x=>(changed[x.idx]||x.decision)==='cut').length;
+  const nKeep=edl.filter(x=>(changed[x.idx]||x.decision)==='keep').length;
+  const nChg=Object.keys(changed).length;
+  return `<div class="diffbar">
+    🎬 与原片差异：<b>${r.src_dur!=null?r.src_dur:'?' }s</b> → <b>${r.out_dur!=null?r.out_dur:'?' }s</b>
+    　剪除 <b>${r.cut||0}</b> 段 / <b>${Number(r.cut_sec||0).toFixed(1)}s</b>
+    　剪 <b>${nCut}</b> 句 · 保留 <b>${nKeep}</b> 句
+    ${nChg?`<span style="color:var(--gold);font-weight:700">✏ 已改 ${nChg} 处，待重剪</span>
+      <button class="edl-btn on" onclick="recut('${jsArg(r.name)}','${r.mode||'fast'}')">🔁 按新决策重剪这条</button>`:''}
+  </div>${rows}`;
+}
+function setDecision(name,idx,act){
+  REDECISIONS[name]=REDECISIONS[name]||{};
+  if(REDECISIONS[name][idx]===act)delete REDECISIONS[name][idx];
+  else REDECISIONS[name][idx]=act;
+  const box=document.querySelector('#report');
+  const y=box?box.scrollTop:0;
+  renderReport(LAST_RESULTS);
+  const box2=document.querySelector('#report');
+  if(box2)box2.scrollTop=y;
+}
+async function recut(name,mode){
+  const decisions=Object.entries(REDECISIONS[name]||{}).map(([idx,action])=>({idx:+idx,action}));
+  if(!decisions.length){toast('还没有改动任何一句');return;}
+  try{
+    const d=await fetch('/api/recut',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name,decisions,mode})}).then(r=>r.json());
+    toast(d.msg||'已提交重剪');
+    if(d.ok){REDECISIONS[name]={};setBusy(true);pollStatus();}
+  }catch(e){toast('重剪提交失败：'+e.message)}
+}
+/* ==== 原片 vs 成片 审片对比 ==== */
+function toggleCompare(ri){
+  const box=document.getElementById('cmp-'+ri);
+  if(!box)return;
+  if(box.classList.contains('hidden')){
+    box.classList.remove('hidden');
+    if(!box.dataset.init){initCompare(ri);box.dataset.init='1';}
+  }else box.classList.add('hidden');
+}
+function cmpSeekTime(ri,t){
+  const c=window['_cmp'+ri];if(!c)return;
+  c.vs.currentTime=Math.max(0,t-0.2);
+  const o=c.srcToOut(t);
+  if(o!==null)c.vo.currentTime=Math.max(0,o-0.2);
+}
+function cmpSeek(ri,i){
+  const c=window['_cmp'+ri];if(!c)return;
+  const m=c.merged[i];if(!m)return;
+  cmpSeekTime(ri,m.a);
+  try{c.vs.play()}catch(e){}
+  try{c.vo.pause()}catch(e){}
+}
+function initCompare(ri){
+  const r=LAST_RESULTS[ri];
+  const box=document.getElementById('cmp-'+ri);
+  if(!r||!box)return;
+  const srcDur=r.src_dur||1,outDur=r.out_dur||1;
+  const cuts=[];
+  (r.edl||[]).forEach(x=>(x.ranges||[]).forEach(p=>cuts.push({a:p[0],b:p[1],text:x.text})));
+  cuts.sort((p,q)=>p.a-q.a);
+  const merged=[];
+  cuts.forEach(c=>{
+    const last=merged[merged.length-1];
+    if(last&&c.a<=last.b+0.02){last.b=Math.max(last.b,c.b);last.text+=' / '+c.text;}
+    else merged.push({a:c.a,b:c.b,text:c.text});
+  });
+  const kept=[];let prev=0;
+  merged.forEach(c=>{if(c.a>prev+0.05)kept.push([prev,c.a]);prev=Math.max(prev,c.b);});
+  if(prev<srcDur-0.05)kept.push([prev,srcDur]);
+  const srcToOut=t=>{let off=0;for(const seg of kept){if(t<=seg[1])return t>=seg[0]?null:Math.max(0,t-off);off+=seg[1]-seg[0];}return outDur;};
+  const outToSrc=t=>{let off=0;for(const seg of kept){const len=seg[1]-seg[0];if(t<=off+len)return seg[0]+(t-off);off+=len;}return srcDur;};
+  const srcUrl='/api/media?kind=src&file='+encodeURIComponent(r.name+'.mp4');
+  const outUrl='/api/media?kind=out&file='+encodeURIComponent(r.out||'');
+  const bars=merged.map(c=>`<div style="position:absolute;left:${(c.a/srcDur*100).toFixed(2)}%;width:${Math.max(.5,(c.b-c.a)/srcDur*100).toFixed(2)}%;top:0;bottom:0;background:var(--red);opacity:.5" title="${esc(c.text)}"></div>`).join('');
+  const items=merged.map((c,i)=>`<div onclick="cmpSeek(${ri},${i})" style="display:flex;gap:8px;align-items:center;padding:6px 9px;margin:3px 0;border:0.5px solid var(--line);border-radius:6px;cursor:pointer;font-size:11.5px">
+    <span style="background:var(--red-pale);color:var(--red);border-radius:4px;padding:1px 6px;font-size:10px">${i+1}</span>
+    <span style="font-family:var(--mono);color:var(--ink3)">${c.a.toFixed(1)}-${c.b.toFixed(1)}s</span>
+    <span style="flex:1">${esc(c.text)}</span>
+    <span style="color:var(--red)">-${(c.b-c.a).toFixed(1)}s</span></div>`).join('')||'<div style="font-size:11px;color:var(--ink3)">没有剪除段，成片与原片一致</div>';
+  box.innerHTML=`<div style="border:0.5px solid var(--line);border-radius:10px;padding:12px;background:#FFFCF5">
+    <div style="font-size:11.5px;color:var(--ink2);margin-bottom:9px">原片 ${srcDur}s → 成片 ${outDur}s，剪掉 <b>${merged.length}</b> 句共 <b>${Number(r.cut_sec||0).toFixed(1)}s</b>。<span style="color:var(--red)">红色块</span>=被剪掉的部分，点击时间轴或句子即可跳转对照。</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><div style="font-size:11px;color:var(--ink3);margin-bottom:4px">原片（含被剪内容）</div><video id="cvs${ri}" src="${srcUrl}" controls preload="metadata" style="width:100%;border-radius:8px;background:#000"></video></div>
+      <div><div style="font-size:11px;color:var(--ink3);margin-bottom:4px">成片（实际投放版）</div><video id="cvo${ri}" src="${outUrl}" controls preload="metadata" style="width:100%;border-radius:8px;background:#000"></video></div>
+    </div>
+    <div style="margin-top:10px"><div style="font-size:11px;color:var(--ink3);margin-bottom:4px">原片时间轴</div>
+      <div id="ctl${ri}" style="position:relative;height:24px;background:var(--line);border-radius:6px;cursor:pointer;overflow:hidden">${bars}<div id="chead${ri}" style="position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--gold)"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--ink3)"><span>0s</span><span>${srcDur}s</span></div>
+    </div>
+    <div style="margin-top:9px;font-size:11px;color:var(--ink3)">被剪掉的句子（点击跳转）</div>
+    <div style="margin-top:3px;max-height:160px;overflow-y:auto">${items}</div>
+  </div>`;
+  const vs=document.getElementById('cvs'+ri),vo=document.getElementById('cvo'+ri);
+  const tl=document.getElementById('ctl'+ri),head=document.getElementById('chead'+ri);
+  window['_cmp'+ri]={vs,vo,merged,srcDur,outDur,srcToOut,outToSrc};
+  tl.onclick=e=>{const rect=tl.getBoundingClientRect();cmpSeekTime(ri,Math.max(0,Math.min(srcDur,(e.clientX-rect.left)/rect.width*srcDur)));};
+  vs.ontimeupdate=()=>{head.style.left=(vs.currentTime/srcDur*100)+'%';};
+  vo.ontimeupdate=()=>{head.style.left=(outToSrc(vo.currentTime)/srcDur*100)+'%';};
+}
+function renderReport(res){
+  LAST_RESULTS=res;
+  if(window.__rendered){showView('report')}else{window.__rendered=1}
+  const p=$('reportPanel');p.classList.remove('hidden');
+  const okN=res.filter(r=>r.status==='完成').length;
+  const skipN=res.filter(r=>r.status==='跳过').length;
+  const failN=res.filter(r=>r.status==='失败').length;
+  const secs=Math.round(res.reduce((a,r)=>a+(Number(r.secs)||0),0));
+  const fmt=s=>s<60?s+'s':Math.floor(s/60)+'m'+(s%60)+'s';
+  const summary=`<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:9px 13px;margin-bottom:12px;border:0.5px solid var(--border);border-radius:10px;background:var(--gold-pale,#FBF6EC);font-size:12.5px;color:var(--ink2,#5A5145)">
+    <span style="font-weight:600;color:var(--ink)">本次汇总</span>
+    <span>共 ${res.length} 条</span>
+    <span style="color:var(--green)">✓ 完成 ${okN}</span>
+    <span>⏭ 跳过 ${skipN}</span>
+    <span style="color:var(--red)">失败 ${failN}</span>
+    <span>耗时 ${fmt(secs)}</span>
+    ${failN?`<button class="edl-btn" onclick="document.getElementById('report').scrollLeft=0">查看失败项 ↓</button>`:''}
+  </div>`;
+  $('report').innerHTML=summary+res.map((r,ri)=>{
+    if(r.stage==='混剪'){
+      const ok=r.status==='完成';
+      return `<div class="r-row">
+        <div class="r-name"><span class="badge ok" style="background:var(--gold-pale);color:#7E5A1E">混剪</span> ${esc(r.name)} <span class="badge ${ok?'ok':'err'}">${ok?'完成':'失败'}</span>${r.secs?` <span style="font-size:11px;color:var(--ink3)">${fmt(r.secs)}</span>`:''}
+          <span style="font-size:11px;color:var(--ink3)">${r.clips||0}个镜头 · ${r.dur||'?'}s · ${esc(r.voice||'')}${r.tag?' · '+esc(r.tag):''}</span></div>
+        <div class="no-hit" style="color:var(--ink2)">🎯 钩子：${esc(r.hook||'')}</div>
+        <div style="font-size:11px;color:var(--ink3);margin-top:3px">来源素材：${(r.sources||[]).map(x=>{const s=String(x);return esc(s.length>18?s.slice(0,18)+'…':s)}).join(' / ')}</div>
+        ${r.out?`<div style="font-size:11.5px;color:var(--green);margin-top:5px">✓ 成片：混剪/${esc(r.out)}${r.cover?'　🖼 封面：'+esc(r.cover):''}</div>`:''}
+      </div>`;
+    }
+    const ok=r.status==='完成';
+    const skipped=r.status==='跳过';
+    const badgeTxt=skipped?'跳过':(ok?'完成':'失败');
+    const badgeCls=skipped?'ok':(ok?'ok':'err');
+    const hits=(r.hits||[]).map(h=>{
+      const lv=h.level||'P1';
+      return `<div class="${hitClass(h)}"><span class="lvl-tag ${lv}">${lv}</span><span class="t">${h.start}-${h.end}s</span>${esc(h.text)}<span class="c">${h.cats.join('/')}${h.words&&h.words.length?' · 命中词: '+esc(h.words.join(',')):''}</span>${dgBadge(h)}</div>`;
+    }).join('');
+    const q=(r.quality||[]).map(x=>`<div class="qi ${x.level}" style="display:inline-block;margin:3px 6px 0 0;padding:2px 7px;border-radius:6px;font-size:11px;background:${x.level==='P0'?'var(--red-pale)':'var(--gold-pale)'};color:${x.level==='P0'?'var(--red)':'#8A6522'}">画面·${esc(x.type)}：${esc(x.msg)}</div>`).join('');
+    const fh=(r.frame_hits||[]).map(x=>{
+      const lv=x.level||'P1';
+      return `<div class="hit ${lv}" style="margin-top:4px"><span class="lvl-tag ${lv}">${lv}</span><span class="t">约${x.t}s 画面字</span>${esc(x.text)}<span class="c">${esc((x.cats||[]).join('/'))}${x.words&&x.words.length?' · 命中: '+esc(x.words.join(',')):''}</span></div>`;
+    }).join('');
+    const fhBox=fh?`<div style="margin-top:5px;font-size:11.5px;color:#8A6522">🔤 画面文字提示（字幕/贴纸/背景板，需人工核对成片）</div>${fh}`:'';
+    return `<div class="r-row">
+      <div class="r-name">${r.stage==='原片'?'<span class="badge ok" style="background:var(--gold-pale);color:#7E5A1E">原片</span> ':''}${esc(r.name)} <span class="badge ${badgeCls}">${badgeTxt}</span>
+        ${r.secs?`<span style="font-size:11px;color:var(--ink3)">${fmt(r.secs)}</span>`:''}
+        ${r.cut?`<span style="font-size:11px;color:var(--red)">剪${r.cut}段</span>`:''}
+        ${skipped?`<span style="font-size:11px;color:var(--ink3)">⏭ ${esc(r.skip_reason||'成片已存在')}</span>`:''}
+        ${r.out&&r.stage==='原片'?`<span style="font-size:11px;color:var(--ink3)">→ 原片/${esc(r.out)}</span>`:''}
+        ${r.erase?`<span style="font-size:11px;color:var(--gold)">${esc(r.erase)}</span>`:''}
+        ${r.ai?`<span style="font-size:11px;padding:1px 7px;border-radius:999px;background:${r.ai.ai?'var(--green-pale)':'var(--gold-pale)'};color:${r.ai.ai?'var(--green)':'#8A6522'}">${r.ai.ai?'🤖 AI判定':'⚙ 本地规则'}</span>`:''}
+        ${r.reused_clean?`<span style="font-size:11px;padding:1px 7px;border-radius:999px;background:var(--gold-pale);color:#8A6522">♻ 复用剪完原片</span>`:''}</div>
+      ${r.reused_clean?`<div style="font-size:11.5px;color:var(--ink3);margin-top:4px">♻ 已直接复用剪完原片 ${esc(r.reused_clean)}，跳过重复转写/AI/剪切</div>`:''}
+      <button class="btn sm" style="margin-top:7px" onclick="toggleScript(${ri})">📝 看完整口播文案（逐句对照）</button>
+      <div id="scr-${ri}" class="hidden"></div>
+      ${hits||(r.reused_clean?'':'<div class="no-hit">未发现违禁词</div>')}
+      ${renderEdl(r)}
+      ${r.out&&r.src_dur&&!r.reused_clean?`<button class="edl-btn" style="margin-top:7px" onclick="toggleCompare(${ri})">▶ 对比审片（原片 vs 成片）</button><div id="cmp-${ri}" class="hidden" style="margin-top:10px"></div>`:''}
+      ${fhBox}
+      ${q?`<div style="margin-top:4px">${q}</div>`:''}
+      ${r.out?`<div style="font-size:11.5px;color:var(--green);margin-top:5px">✓ 成品：${esc(r.out)}</div>`:''}
+      ${r.err?`<div style="font-size:11.5px;color:var(--red)">${esc(r.err)}</div>`:''}
+    </div>`}).join('');
+  setTimeout(autoOpenScript,120);
+}
+chipBind('chip-cut','do_cut');chipBind('chip-dedup','do_dedup');chipBind('chip-fix','auto_fix');chipBind('chip-frame','frame_ocr');
+chipBind('chip-sub','add_subtitle');chipBind('chip-bgm','add_bgm');chipBind('chip-cover','make_cover');chipBind('chip-cleandedup','clean_dedup');
+chipBind('chip-ai','ai_audit');$('ai_audit').onchange=()=>{chipBind('chip-ai','ai_audit');saveCfg()};
+async function testAI(){
+  const st=$('aiStatus');st.className='ai-status';st.textContent='测试中…';
+  try{
+    const d=await (await fetch('/api/ai-test')).json();
+    if(d.ok){st.className='ai-status ok';st.textContent='✓ AI可用（'+d.model+'）';toast('AI 可用，回复：'+d.reply)}
+    else{st.className='ai-status bad';st.textContent='✗ '+String(d.msg||'不可用').slice(0,18);toast('AI 不可用：'+d.msg)}
+  }catch(e){st.className='ai-status bad';st.textContent='✗ 连接失败';toast('AI 测试失败：'+e.message)}
+}
+let _aiAutoTested=false;
+async function autoTestAI(){if(_aiAutoTested)return;_aiAutoTested=true;await testAI()}
+function closeLearned(){$('rulesMask').classList.remove('show')}
+function renderLearned(d){
+  const body=$('rulesBody'), meta=$('rulesMeta');
+  if(!d || !d.rules || !d.rules.length){meta.textContent='还没有学习笔记';body.innerHTML='<div class="empty">还没有，点下面按钮让 AI 学习</div>';return}
+  meta.textContent='学习时间 '+(d.learned_at||'-')+' · 模型 '+(d.model||'-')+' · 已记住 '+d.rules.length+' 条';
+  const rules=d.rules.map((r,idx)=>{
+    const cut=r.action==='必剪';
+    const ce=(r.cut_examples||[]).map(x=>`<span class="learn-chip cut">${esc(x)}</span>`).join('');
+    const ke=(r.keep_examples||[]).map(x=>`<span class="learn-chip keep">${esc(x)}</span>`).join('');
+    return `<div class="learn-card ${cut?'cut':'hint'}">
+      <div class="learn-head"><span class="learn-tag ${cut?'cut':'hint'}">${cut?'必剪':'提示'}</span>
+      <span class="learn-title">${esc(r.title||'')}</span><span class="learn-idx">#${idx+1}</span></div>
+      <div class="learn-detail">${esc(r.detail||'')}</div>
+      ${ce?`<div class="learn-ex"><b class="cut">该剪例子</b> ${ce}</div>`:''}
+      ${ke?`<div class="learn-ex"><b class="keep">易误判但保留</b> ${ke}</div>`:''}
+    </div>`;
+  }).join('');
+  const src=(d.sources||[]).map(x=>`<div>· <a href="${esc(x.url||'')}" target="_blank" rel="noopener">${esc(x.title||'')}</a></div>`).join('');
+  body.innerHTML=`<div class="rules-summary">${esc(d.summary||'')}</div>${rules}
+    ${src?`<div class="rules-src"><b>学习资料（最新官方规则）</b>${src}</div>`:''}`;
+}
+async function openLearned(){
+  $('rulesMask').classList.add('show');$('rulesBody').innerHTML='<div class="empty">正在读取 AI 学习笔记…</div>';
+  try{
+    const d=await (await fetch('/api/ai-rules')).json();
+    renderLearned(d.learned||{});
+  }catch(e){$('rulesBody').innerHTML='<div class="empty">加载失败：'+esc(e.message)+'</div>'}
+}
+async function relearn(){
+  const b=$('relearnBtn'),m=$('relearnMsg');
+  b.disabled=true;m.textContent='AI 正在通读最新规则资料并整理笔记，大约 30 秒…';
+  try{
+    const d=await (await fetch('/api/ai-learn',{method:'POST'})).json();
+    if(d.ok){renderLearned(d.learned||{});m.textContent='✓ '+String(d.msg||'已更新');toast('AI 学习完成：'+(d.msg||''))}
+    else{m.textContent='✗ '+String(d.msg||'学习失败');toast('AI 学习失败：'+d.msg)}
+  }catch(e){m.textContent='✗ 连接失败：'+e.message}
+  b.disabled=false;
+}
+async function openChangelog(){
+  $('changelogMask').classList.add('show');
+  $('changelogMeta').textContent='加载中…';
+  $('changelogBody').textContent='正在读取更新日志…';
+  try{
+    const d=await (await fetch('/api/changelog')).json();
+    if(!d.ok){$('changelogBody').textContent='读取失败：'+String(d.msg||'');$('changelogMeta').textContent='';return}
+    $('changelogBody').textContent=d.text||'（暂无日志）';
+    $('changelogMeta').textContent='最近更新：'+String(d.mtime||'');
+  }catch(e){$('changelogBody').textContent='加载失败：'+e.message;$('changelogMeta').textContent=''}
+}
+function closeChangelog(){$('changelogMask').classList.remove('show')}
+loadWords();loadVideos();
+initView();
+</script>
+</body>
+</html>

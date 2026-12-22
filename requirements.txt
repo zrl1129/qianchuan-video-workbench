@@ -1,0 +1,10 @@
+# 版本已按实测通过的组合锁定（Python 3.12 / 3.13），避免新电脑拉到新版后接口变化导致报错
+faster-whisper==1.2.1
+rapidocr==3.10.1
+onnxruntime==1.32.0
+edge-tts==7.4.2
+pillow==13.0.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+av==15.1.0
+sherpa-onnx==2.0.4

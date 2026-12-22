@@ -1,0 +1,143 @@
+{
+  "version": "2026-12-22",
+  "learned_at": "2026-12-22 15:49:56",
+  "model": "glm-4-flash-250414",
+  "summary": "价格促销必剪，严重违规必剪，其余保守保留",
+  "sources": [
+    {
+      "title": "抖音电商创作者违规管理规则（2026-09-16 修订生效）",
+      "url": "https://school.jinritemai.com/doudian/web/article/106733"
+    },
+    {
+      "title": "抖音电商创作者「红十条」违规管理规则（2026-09-16 修订生效）",
+      "url": "https://school.jinritemai.com/doudian/web/articlev0/aJ23LzFvitHb"
+    },
+    {
+      "title": "创作者【严重违规营销】处置细则（2026-09 修订）",
+      "url": "https://school.jinritemai.com/doudian/web/article/aJqNnFCt5mQM"
+    },
+    {
+      "title": "内容投放不规范治理公告解读版（巨量千川 2026-09-10）",
+      "url": "https://school.jinritemai.com/doudian/wap/article/aJqVBgFZFyRA"
+    },
+    {
+      "title": "诱导第三方违规处置公示 2026 年第一期",
+      "url": "https://school.jinritemai.com/doudian/web/articlev0/aJpSQSLQtsAG"
+    },
+    {
+      "title": "用户体验类风险规则（巨量引擎）",
+      "url": "https://support.oceanengine.com/support/content/137617"
+    }
+  ],
+  "rules": [
+    {
+      "title": "价格/促销",
+      "action": "必剪",
+      "detail": "出现具体价格、金额、折扣、优惠券、满减、买赠、秒杀、免费送、低价/涨价/保值、划算便宜性价比等表述；没带“块/元”的报价/比价/历史价（以前卖七八十、原来要一百多、之前卖99、现在只要99）同样属于价格类",
+      "cut_examples": [
+        "原价199元，现在只要99元",
+        "以前卖七八十，现在只要99",
+        "买一送一",
+        "领券立减20元"
+      ],
+      "keep_examples": [],
+      "basis": "《内容投放不规范治理公告解读版》"
+    },
+    {
+      "title": "站外/私下交易导流",
+      "action": "必剪",
+      "detail": "通过口播、字幕、评论、商品图/详情/封面/水印展示第三方账号、网址、二维码；引导添加微信/电话；口播引导加关注进群再导到站外",
+      "cut_examples": [
+        "加微信下单",
+        "私聊给链接",
+        "货到付款"
+      ],
+      "keep_examples": [],
+      "basis": "《诱导第三方违规处置公示-2026年第一期》"
+    },
+    {
+      "title": "医疗/保健/减肥功效",
+      "action": "必剪",
+      "detail": "宣称治疗、消炎、根治、降压、减肥、增高、壮阳、丰胸、美白祛斑等医疗或特殊化妆品功效",
+      "cut_examples": [
+        "这款产品能治痘痘",
+        "吃这个能快速减肥",
+        "有丰胸效果"
+      ],
+      "keep_examples": [],
+      "basis": "《商家/带货通用红线》"
+    },
+    {
+      "title": "绝对化承诺",
+      "action": "必剪",
+      "detail": "使用最好、第一、顶级、国家级、100%、永久、全网最低等无法证实的绝对化承诺",
+      "cut_examples": [
+        "最好卖的产品",
+        "全网最低价",
+        "100%纯天然"
+      ],
+      "keep_examples": [],
+      "basis": "《商家/带货通用红线》"
+    },
+    {
+      "title": "未授权真实品牌/明星/IP背书",
+      "action": "必剪",
+      "detail": "使用未授权品牌名/商标、明星同款/代言、影视综漫形象等做背书",
+      "cut_examples": [
+        "XX明星同款",
+        "官方指定品牌"
+      ],
+      "keep_examples": [],
+      "basis": "《商家/带货通用红线》"
+    },
+    {
+      "title": "严重虚假宣传",
+      "action": "必剪",
+      "detail": "承诺诱骗；严重价格虚假宣传；二次交易诱骗；营销炒退诱骗；违规公益捐赠；明显夸大商品使用功效、夸张的前后效果对比、承诺“马上见效/短期见效/绝对有效”等",
+      "cut_examples": [
+        "下单送iPhone",
+        "使用后立竿见影",
+        "原价1000元，现价1元"
+      ],
+      "keep_examples": [],
+      "basis": "《创作者【严重违规营销】处置细则》+《内容投放不规范治理公告解读版》"
+    },
+    {
+      "title": "色情低俗/未成年人/封建迷信/政治敏感",
+      "action": "必剪",
+      "detail": "涉及色情低俗、未成年人、封建迷信、政治敏感等内容",
+      "cut_examples": [
+        "低俗暗示内容",
+        "封建迷信说法",
+        "政治敏感词汇"
+      ],
+      "keep_examples": [],
+      "basis": "《抖音电商创作者「红十条」违规管理规则》"
+    },
+    {
+      "title": "恶意撞审",
+      "action": "必剪",
+      "detail": "恶意利用规则审核漏洞进行内容创作",
+      "cut_examples": [],
+      "keep_examples": [],
+      "basis": "《抖音电商创作者「红十条」违规管理规则》"
+    },
+    {
+      "title": "无资质权威背书",
+      "action": "提示",
+      "detail": "涉及数据、专利、奖项、认证需有真实性证明并客观表述，否则视为无资质权威背书",
+      "cut_examples": [
+        "无来源数据支持说最好卖",
+        "无认证宣称有特殊功效"
+      ],
+      "keep_examples": [
+        "有权威机构认证的XX证书"
+      ],
+      "basis": "《内容投放不规范治理公告解读版》"
+    }
+  ],
+  "keep_principles": [
+    "正常商品外观材质体验保留",
+    "平台内正常引导（小黄车/换链接直接拍）保留"
+  ]
+}

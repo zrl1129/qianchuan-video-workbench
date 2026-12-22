@@ -1,0 +1,12 @@
+{
+  "src": "D:/Desktop/下载",
+  "out": "D:/Desktop/剪辑",
+  "mode": "subtle",
+  "cut_price": true,
+  "cut_material": true,
+  "auto_fix": true,
+  "extra_keywords": "",
+  "ai_audit": true,
+  "ai_key": "",
+  "ai_model": "glm-4-flash-250414"
+}
