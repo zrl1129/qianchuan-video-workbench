@@ -2237,6 +2237,13 @@ def find_cut_original(src_path, out_dir):
         os.path.join(out_dir, "原片", base + "_原片.mp4"),
     ]
     try:
+        # 兼容旧版本留下的 _重剪N（手动重剪过的成片）也当作剪完原片
+        import glob as _glob
+        cands += sorted(_glob.glob(os.path.join(out_dir, base + "_重剪*.mp4")))
+        cands += sorted(_glob.glob(os.path.join(out_dir, "原片", base + "_重剪*.mp4")))
+    except Exception:
+        pass
+    try:
         src_m = os.path.getmtime(src_path)
     except Exception:
         src_m = 0
@@ -2377,8 +2384,74 @@ def worker_dedup(files, opts):
     log_summary("强去重", skipped_n)
 
 
+MANUAL_IDX_BASE = 100000
+
+
+def _recut_prev_result(base):
+    """找这条视频上一次的结果（报告里的旧卡片），用于原位替换与继承手动点选。"""
+    for r in reversed(TASK.get("results") or []):
+        if r.get("stage") == "混剪":
+            continue
+        if r.get("name") == base:
+            return r
+    return None
+
+
+def _norm_manual_ranges(lst):
+    """手动点选区间：只去重、不合并，保留逐句边界（前端口播稿按句匹配高亮）。"""
+    out = []
+    for c in lst or []:
+        try:
+            a, b = float(c[0]), float(c[1])
+        except Exception:
+            continue
+        if b - a <= 0.02:
+            continue
+        a, b = round(a, 2), round(b, 2)
+        if any(abs(a - x[0]) < 0.15 and abs(b - x[1]) < 0.15 for x in out):
+            continue
+        out.append([a, b])
+    out.sort(key=lambda x: (x[0], x[1]))
+    return out
+
+
+def _recut_target_path(base, mode, prev_out, out_dir):
+    """手动重剪直接替换旧成片：沿用旧文件名（已清理/原片/强去重），不产生重复版本。"""
+    if mode == "dedup":
+        return os.path.join(out_dir, base + "_强去重.mp4")
+    if prev_out and prev_out.endswith("_原片.mp4"):
+        sub = os.path.join(out_dir, "原片")
+        p = os.path.join(sub, base + "_原片.mp4")
+        if os.path.isfile(p) or os.path.isdir(sub):
+            return p
+        return os.path.join(out_dir, base + "_原片.mp4")
+    if prev_out and prev_out.endswith("_已剪.mp4"):
+        return os.path.join(out_dir, base + "_已剪.mp4")
+    return os.path.join(out_dir, base + "_已清理.mp4")
+
+
+def _recut_old_outputs(base, out_dir, keep_path):
+    """同一视频的旧成片（旧版 _重剪N / _已清理 / _原片 等），重剪成功后删掉，只留最新一条。"""
+    pat = re.compile(re.escape(base) + r"(?:_已清理|_已剪|_原片|_强去重|_去重|_重剪\d*)\.mp4$", re.I)
+    keep = os.path.abspath(keep_path)
+    olds = []
+    for d in (out_dir, os.path.join(out_dir, "原片")):
+        try:
+            names = os.listdir(d)
+        except Exception:
+            continue
+        for fn in names:
+            if not pat.fullmatch(fn):
+                continue
+            p = os.path.join(d, fn)
+            if os.path.abspath(p) != keep:
+                olds.append(p)
+    return olds
+
+
 def worker_recut(task):
-    """按用户改过的 EDL 决策重剪单条：不覆盖原成品，输出 _重剪N 版本供 A/B 对比。
+    """按用户改过的 EDL / 逐句点选重剪单条：直接替换旧成片（不保留带违规的旧版本），
+    报告里的旧卡片原位替换；之前手动点选的句子会继承，不会丢。
     转写走同一份缓存，不重新识别、不重新推理，只按新决策重新渲染。"""
     name = task["name"]
     decisions = task.get("decisions") or []
@@ -2398,6 +2471,8 @@ def worker_recut(task):
     os.makedirs(tmp, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
     cp = os.path.join(tmp, base + "_recut.mp4")
+    render_path = ""
+    prev = None
     try:
         if not os.path.exists(path):
             raise RuntimeError("找不到原片：" + name)
@@ -2407,15 +2482,23 @@ def worker_recut(task):
         rep["transcript"] = segs_to_transcript(segs)
         hits, ai_meta = find_bad_with_ai(segs)
         rep["ai"] = ai_meta
+        prev = _recut_prev_result(base)
+        prev_manual = _norm_manual_ranges((prev or {}).get("manual_cuts") or [])
+        drop_manual = set()
         for d in decisions:
             try:
                 i = int(d.get("idx", -1))
             except Exception:
                 continue
+            act = d.get("action")
+            if i >= MANUAL_IDX_BASE:
+                # 对上次手动点选条目的改判：保留=撤销手动剪
+                if act == "keep":
+                    drop_manual.add(i - MANUAL_IDX_BASE)
+                continue
             if not (0 <= i < len(hits)):
                 continue
             h = hits[i]
-            act = d.get("action")
             if act == "keep":
                 h["cut_cats"] = []
                 h["manual"] = "keep"
@@ -2425,6 +2508,39 @@ def worker_recut(task):
                 h["manual"] = "cut"
         edl = build_decision_list(hits, True)
         rep["hits"] = [{k: v for k, v in h.items() if k != "wt"} for h in hits]
+        # 手动点选 = 继承上次的（未被改判保留）+ 这次新点的
+        manual_raw = []
+        for k, rng in enumerate(prev_manual):
+            if k in drop_manual:
+                continue
+            manual_raw.append(rng)
+        manual_raw.extend(task.get("manual_cuts") or [])
+        manual_cuts = _norm_manual_ranges(manual_raw)
+        if manual_cuts:
+            lines = rep.get("transcript") or []
+
+            def _line_at(a, b):
+                best, best_ov = "", 0.0
+                for ln in lines:
+                    try:
+                        ov = min(b, float(ln[1])) - max(a, float(ln[0]))
+                    except Exception:
+                        continue
+                    if ov > best_ov:
+                        best_ov, best = ov, str(ln[2])
+                return best
+
+            for k, (a, b) in enumerate(manual_cuts):
+                edl.append({
+                    "idx": MANUAL_IDX_BASE + k, "start": a, "end": b,
+                    "text": _line_at(a, b) or ("%.1fs-%.1fs" % (a, b)),
+                    "cats": ["手动点选"], "words": [], "level": "人工",
+                    "decision": "cut", "reason": "你手动点选：这句要剪掉",
+                    "manual": "cut", "ranges": [[a, b]],
+                    "cut_sec": round(b - a, 2), "mode": "整句",
+                })
+            rep["manual_cuts"] = [[a, b] for a, b in manual_cuts]
+            log("  逐句手动点选：剪除 %d 句" % len(manual_cuts))
         rep["edl"] = edl
         rep["src_dur"] = round(duration(path), 1)
         rep["cut_sec"] = round(sum(x["cut_sec"] for x in edl), 1)
@@ -2432,59 +2548,82 @@ def worker_recut(task):
         cuts = []
         for x in edl:
             cuts.extend(x["ranges"])
-        # 逐句手动点选要剪的区间（用户可点任意句，包括没命中违禁词的）
-        manual_cuts = task.get("manual_cuts") or []
-        for c in manual_cuts:
-            try:
-                a, b = float(c[0]), float(c[1])
-                if b > a:
-                    cuts.append((a, b))
-            except Exception:
-                continue
-        if manual_cuts:
-            log("  逐句手动点选：额外剪除 %d 句" % len(manual_cuts))
-            rep["manual_cuts"] = manual_cuts
         work = path
         if cuts:
             rep["cut"] = cut_video(work, cp, cuts)
             work = cp
-        k = 1
-        while True:
-            suffix = "_重剪" if k == 1 else "_重剪%d" % k
-            out = os.path.join(out_dir, base + suffix + ".mp4")
-            if not os.path.exists(out):
-                break
-            k += 1
+        target = _recut_target_path(base, mode, (prev or {}).get("out") or "", out_dir)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        render_path = os.path.join(os.path.dirname(target), base + "._recut_tmp.mp4")
+        try:
+            if os.path.exists(render_path):
+                os.remove(render_path)
+        except Exception:
+            pass
         if mode == "dedup" and DEDUP and os.path.exists(DEDUP):
             log("  强去重中（裁切/调色/颗粒/扫光/变速）...")
-            r = subprocess.run([sys.executable, DEDUP, work, out, "--mode", "aggressive"],
+            r = subprocess.run([sys.executable, DEDUP, work, render_path, "--mode", "aggressive"],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, encoding="utf-8", errors="replace", env=env_ff())
-            if r.returncode != 0 or not os.path.exists(out):
+            if r.returncode != 0 or not os.path.exists(render_path):
                 raise RuntimeError("重剪去重失败: " + (r.stdout or "")[-200:])
         elif cuts:
             subprocess.run([FFMPEG, "-y", "-i", work, "-c", "copy",
-                            "-movflags", "+faststart", out],
+                            "-movflags", "+faststart", render_path],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         else:
-            ensure_916(path, out)
-        rep["out"] = os.path.basename(out)
-        rep["out_dur"] = round(duration(out), 1)
+            ensure_916(path, render_path)
+        # 新成片就位后替换旧成片，并删掉同一视频的旧版本（不再留带违规的旧文件）
+        os.replace(render_path, target)
+        render_path = ""
+        removed = []
+        for p in _recut_old_outputs(base, out_dir, target):
+            try:
+                os.remove(p)
+                removed.append(os.path.basename(p))
+            except Exception:
+                pass
+        if removed:
+            log("  已删除旧版本：" + "、".join(removed))
+        rep["out"] = os.path.basename(target)
+        if os.path.dirname(os.path.abspath(target)) != os.path.abspath(out_dir):
+            rep["stage"] = "原片"
+        rep["out_dur"] = round(duration(target), 1)
         rep["status"] = "完成"
+        rep["recut_at"] = time.strftime("%Y%m%d%H%M%S")
+        rep["recut_replaced"] = removed
         log_diff(rep)
-        log("重剪完成 → " + rep["out"])
+        log("重剪完成 → " + rep["out"] + "（已替换旧版本，只留这一条）")
     except Exception as e:
         log("重剪失败: " + str(e)[:160])
         rep["status"] = "失败"
         rep["err"] = str(e)[:200]
     finally:
-        try:
-            if os.path.exists(cp):
-                os.remove(cp)
-        except Exception:
-            pass
+        for fp in (cp, render_path):
+            try:
+                if fp and os.path.exists(fp):
+                    os.remove(fp)
+            except Exception:
+                pass
     with LOCK:
-        TASK["results"].append(rep)
+        if rep.get("status") == "完成":
+            # 报告里同一条视频的旧卡片被新结果原位替换，避免旧版本还挂在列表里
+            kept, pos = [], None
+            for r in TASK["results"]:
+                same = (r.get("name") == base and r.get("stage") != "混剪"
+                        and not str(r.get("out") or "").startswith("混剪"))
+                if same:
+                    if pos is None:
+                        pos = len(kept)
+                    continue
+                kept.append(r)
+            if pos is None:
+                kept.append(rep)
+            else:
+                kept.insert(pos, rep)
+            TASK["results"] = kept
+        else:
+            TASK["results"].append(rep)
         TASK["done"] = 1
         TASK["pct"] = 100
         TASK["running"] = False
@@ -2555,6 +2694,7 @@ class H(BaseHTTPRequestHandler):
         length = end - start + 1
         self.send_response(status)
         self.send_header("Content-Type", "video/mp4")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(length))
         if status == 206:

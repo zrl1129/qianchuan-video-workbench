@@ -956,7 +956,7 @@ function renderScriptPanel(ri){
   const nCut=lines.filter((ln,i)=>scriptDecision(r,ln,i).act==='cut').length;
   const nManual=Object.keys(SCRIPT_CUTS[r.name]||{}).length;
   const srcUrl='/api/media?kind=src&file='+encodeURIComponent(r.name+'.mp4');
-  const outUrl=r.out?('/api/media?kind=out&file='+encodeURIComponent(r.out)):'';
+  const outUrl=r.out?('/api/media?kind=out&file='+encodeURIComponent(r.out)+(r.recut_at?'&v='+encodeURIComponent(r.recut_at):'')):'';
   box.innerHTML=`<div class="tr-box">
     <div class="tr-top"><b>📝 口播文案</b> · 共 ${lines.length} 句 · 剪除 <b style="color:var(--red)">${nCut}</b> 句${nManual?` · <b style="color:var(--gold)">手动点选 ${nManual} 句</b>`:''}
       <span style="color:var(--ink3)">（点句子=跳转播放器；点右侧 ✂剪 / ✓留 = 自己决定剪哪句，再点一次取消）</span>
@@ -1003,7 +1003,7 @@ function scriptTimeline(ri,ev){
 }
 function autoOpenScript(){
   // 剪完自动展开第一条有剪辑决策的口播文案，省得用户再找按钮
-  const i=LAST_RESULTS.findIndex(r=>r&&r.name&&!r.stage&&(r.edl&&r.edl.length||r.cut));
+  const i=LAST_RESULTS.findIndex(r=>r&&r.name&&r.stage!=='混剪'&&r.status==='完成'&&(r.edl&&r.edl.length||r.cut));
   if(i<0)return;
   const box=$('scr-'+i);if(!box||!box.classList.contains('hidden'))return;
   toggleScript(i);
@@ -1115,7 +1115,7 @@ function initCompare(ri){
   const srcToOut=t=>{let off=0;for(const seg of kept){if(t<=seg[1])return t>=seg[0]?null:Math.max(0,t-off);off+=seg[1]-seg[0];}return outDur;};
   const outToSrc=t=>{let off=0;for(const seg of kept){const len=seg[1]-seg[0];if(t<=off+len)return seg[0]+(t-off);off+=len;}return srcDur;};
   const srcUrl='/api/media?kind=src&file='+encodeURIComponent(r.name+'.mp4');
-  const outUrl='/api/media?kind=out&file='+encodeURIComponent(r.out||'');
+  const outUrl='/api/media?kind=out&file='+encodeURIComponent(r.out||'')+(r.recut_at?'&v='+encodeURIComponent(r.recut_at):'');
   const bars=merged.map(c=>`<div style="position:absolute;left:${(c.a/srcDur*100).toFixed(2)}%;width:${Math.max(.5,(c.b-c.a)/srcDur*100).toFixed(2)}%;top:0;bottom:0;background:var(--red);opacity:.5" title="${esc(c.text)}"></div>`).join('');
   const items=merged.map((c,i)=>`<div onclick="cmpSeek(${ri},${i})" style="display:flex;gap:8px;align-items:center;padding:6px 9px;margin:3px 0;border:0.5px solid var(--line);border-radius:6px;cursor:pointer;font-size:11.5px">
     <span style="background:var(--red-pale);color:var(--red);border-radius:4px;padding:1px 6px;font-size:10px">${i+1}</span>
@@ -1193,7 +1193,8 @@ function renderReport(res){
         ${r.out&&r.stage==='原片'?`<span style="font-size:11px;color:var(--ink3)">→ 原片/${esc(r.out)}</span>`:''}
         ${r.erase?`<span style="font-size:11px;color:var(--gold)">${esc(r.erase)}</span>`:''}
         ${r.ai?`<span style="font-size:11px;padding:1px 7px;border-radius:999px;background:${r.ai.ai?'var(--green-pale)':'var(--gold-pale)'};color:${r.ai.ai?'var(--green)':'#8A6522'}">${r.ai.ai?'🤖 AI判定':'⚙ 本地规则'}</span>`:''}
-        ${r.reused_clean?`<span style="font-size:11px;padding:1px 7px;border-radius:999px;background:var(--gold-pale);color:#8A6522">♻ 复用剪完原片</span>`:''}</div>
+        ${r.reused_clean?`<span style="font-size:11px;padding:1px 7px;border-radius:999px;background:var(--gold-pale);color:#8A6522">♻ 复用剪完原片</span>`:''}
+        ${r.recut_at?`<span style="font-size:11px;padding:1px 7px;border-radius:999px;background:var(--green-pale);color:var(--green)">🔁 已按你的选择重剪 · 旧版本已删除</span>`:''}</div>
       ${r.reused_clean?`<div style="font-size:11.5px;color:var(--ink3);margin-top:4px">♻ 已直接复用剪完原片 ${esc(r.reused_clean)}，跳过重复转写/AI/剪切</div>`:''}
       <button class="btn sm" style="margin-top:7px" onclick="toggleScript(${ri})">📝 看完整口播文案（逐句对照）</button>
       <div id="scr-${ri}" class="hidden"></div>
