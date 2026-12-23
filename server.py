@@ -38,6 +38,8 @@ DEFAULT = {
     "ai_audit": True,
     "ai_key": "",
     "ai_model": "glm-4-flash-250414",
+    "subtitle_clean": True,
+    "erase_mode": "crop",
 }
 
 # 违禁词库从 words.json 读取，可在网页里编辑，不再写死在代码里
@@ -1154,6 +1156,131 @@ def apply_erase(src, dst, mode, regs):
     return True, desc
 
 
+# ---------- 画面烧录字幕：擦旧字幕 + 按保留口播重配 ----------
+def _merge_cuts(cuts, dur):
+    """合并重叠/相邻剪除区间，和 cut_video 口径一致。"""
+    merged = []
+    for s, e in sorted((float(a), float(b)) for a, b in cuts):
+        s, e = max(0.0, s), min(float(dur), e)
+        if e <= s:
+            continue
+        if merged and s <= merged[-1][1] + 0.05:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+        else:
+            merged.append((s, e))
+    return merged
+
+
+def _shift_time(t, merged):
+    """原时间 t 剪掉 merged 后应前移的秒数（即 t 之前累计剪掉的时长）。"""
+    cut = 0.0
+    for a, b in merged:
+        if t >= b:
+            cut += b - a
+        elif t > a:
+            cut += t - a
+    return cut
+
+
+def clean_subtitle_events(segs, cuts, src_dur):
+    """把原逐句文案映射到剪后时间轴，剔除被剪掉的句子，供重配干净字幕。"""
+    merged = _merge_cuts(cuts, src_dur)
+    events = []
+    for seg in segs or []:
+        try:
+            s, e, txt = float(seg[0]), float(seg[1]), str(seg[2]).strip()
+        except Exception:
+            continue
+        if not txt or e <= s:
+            continue
+        cut_ov = sum(max(0.0, min(e, b) - max(s, a)) for a, b in merged)
+        if cut_ov >= (e - s) * 0.35:   # 这句基本被剪掉 → 不烧字幕
+            continue
+        ns, ne = s - _shift_time(s, merged), e - _shift_time(e, merged)
+        if ne - ns >= 0.25:
+            events.append((round(ns, 2), round(ne, 2), txt))
+    return events
+
+
+def burn_clean_subtitles(src, dst, events, total_dur):
+    """在画面上烧一版朴素干净字幕（只含保留的合规口播句），返回 (ok, msg)。"""
+    if not events:
+        return False, "无保留口播句，跳过字幕重配"
+    info = probe_info(src)
+    W, H = int(info.get("width") or 1080), int(info.get("height") or 1920)
+    fs = max(28, int(W * 0.052))
+    margin_v = int(H * 0.10)
+    ass = os.path.join(os.path.dirname(dst), "_sub_clean.ass")
+
+    def _ts(t):
+        t = max(0.0, float(t))
+        h = int(t // 3600); m = int((t % 3600) // 60); s = t % 60
+        return "%d:%02d:%05.2f" % (h, m, s)
+
+    def _esc(t):
+        return (str(t).replace("\\", "＼").replace("{", "｛").replace("}", "｝")
+                .replace("\n", " "))
+
+    head = (
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\n"
+        "WrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+        "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Base,Microsoft YaHei,%d,&H00FFFFFF,&H000000FF,&H00141414,&H80000000,"
+        "-1,0,0,0,100,100,0,0,1,3,1,2,40,40,%d,1\n\n[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    ) % (W, H, fs, margin_v)
+    lines = []
+    for s, e, txt in events:
+        if e - s < 0.25:
+            continue
+        lines.append("Dialogue: 0,%s,%s,Base,,0,0,0,,%s" % (_ts(s), _ts(min(e, total_dur)), _esc(txt)))
+    with open(ass, "w", encoding="utf-8-sig") as f:
+        f.write(head + "\n".join(lines) + "\n")
+    cmd = [FFMPEG, "-y", "-v", "error", "-i", src, "-vf", "ass=" + os.path.basename(ass),
+           "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
+           "-c:a", "copy", "-movflags", "+faststart", dst]
+    r = subprocess.run(cmd, cwd=os.path.dirname(ass), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       text=True, encoding="utf-8", errors="ignore", timeout=300)
+    try:
+        os.remove(ass)
+    except Exception:
+        pass
+    if r.returncode != 0 or not os.path.exists(dst):
+        return False, "烧录字幕失败: " + (r.stderr or "")[-80:]
+    return True, "已重配 %d 句干净字幕" % len(lines)
+
+
+def clean_burned_subtitles(work, segs, cuts, src_dur, tmp, erase_mode="crop"):
+    """擦除画面烧录的旧字幕带 + 按保留口播重配干净字幕。
+    返回 (新work路径, 说明)。未检测到字幕带或任何一步失败都保留原 work，不让整条任务失败。"""
+    if erase_mode not in ("crop", "delogo"):
+        return work, ""
+    try:
+        regs = detect_text_regions(work)
+    except Exception:
+        regs = {}
+    if not regs or not regs.get("subtitle"):
+        return work, ""   # 未检测到底部字幕带，不擦不配（避免误伤无字幕素材）
+    ep = os.path.join(tmp, "_sub_erase.mp4")
+    try:
+        ok, msg = apply_erase(work, ep, erase_mode, regs)
+    except Exception as ex:
+        return work, "字幕擦除异常: " + str(ex)[:60]
+    if not ok:
+        return work, ""
+    sp = os.path.join(tmp, "_sub_reburn.mp4")
+    try:
+        events = clean_subtitle_events(segs, cuts, src_dur)
+        ok2, msg2 = burn_clean_subtitles(ep, sp, events, duration(ep))
+        if ok2 and os.path.exists(sp):
+            return sp, "擦旧字幕(%s) + %s" % (msg, msg2)
+        return ep, "擦旧字幕(%s)，%s" % (msg, msg2)
+    except Exception as ex:
+        return ep, "擦旧字幕(%s)，重配异常: %s" % (msg, str(ex)[:60])
+
+
 # ---------- 同业情报 + 词库自动更新 ----------
 INTEL_SOURCES = [
     "https://www.fuwushang365.com/article/pinpai-hunxiao-chuzhi-xize-xiuding-1214-1221-liulei-qingxing-sandang-chuzhi",
@@ -1360,9 +1487,15 @@ def fix_quality_video(src, dst, crop=None, loudnorm=True, has_audio=True):
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
 
 
-def word_level_cut(hit):
-    """词级精剪：只剪命中词（保留同句其他内容）；剩余字数太少则整句剪"""
+SUBTITLE_PAD = 0.28   # 整句剪前后余量（秒）：覆盖烧录字幕比口播早出/晚收的时间差，避免半句/字幕头尾残留
+
+
+def word_level_cut(hit, whole=False, pad=0.0):
+    """词级精剪：只剪命中词（保留同句其他内容）；剩余字数太少则整句剪。
+    whole=True 时走「整句剪 + 前后 pad 秒余量」：连整句烧录字幕一起剪掉，不留半截字幕。"""
     s, e, wt = hit["start"], hit["end"], hit.get("wt") or []
+    if whole:
+        return [(max(0.0, round(float(s) - pad, 2)), round(float(e) + pad, 2))]
     if not wt:
         return [(s, e)]
     concat, spans = "", []
@@ -1430,10 +1563,11 @@ def word_level_cut(hit):
     return out
 
 
-def build_decision_list(hits, do_cut=True):
+def build_decision_list(hits, do_cut=True, whole=False, pad=0.0):
     """把 find_bad 的命中结果转成 EDL（编辑决策表）。
     每条记录：原句/时间码/命中词/剪或留的决策/原因/实际剪掉区间。
-    日志、报告面板、导出、重剪全部读这一份数据，保证"看到的就是剪掉的"。"""
+    日志、报告面板、导出、重剪全部读这一份数据，保证"看到的就是剪掉的"。
+    whole=True 时违规句整句剪 + 前后 pad 秒余量（连烧录字幕一起剪掉）。"""
     edl = []
     for idx, h in enumerate(hits):
         cats = h.get("cats") or []
@@ -1445,10 +1579,10 @@ def build_decision_list(hits, do_cut=True):
         if manual == "keep":
             ranges, decision, reason = [], "keep", "人工复核保留（不剪）"
         elif manual == "cut":
-            ranges = word_level_cut(h) if do_cut else []
+            ranges = word_level_cut(h, whole, pad) if do_cut else []
             decision, reason = "cut", "人工复核强制剪除"
         elif cut_cats and do_cut:
-            ranges = word_level_cut(h)
+            ranges = word_level_cut(h, whole, pad)
             decision = "cut"
             reason = h.get("ai_reason") or ("命中必剪类目：" + "/".join(cut_cats))
             if dg_txt:
@@ -1466,8 +1600,8 @@ def build_decision_list(hits, do_cut=True):
             decision = "notice"
             reason = "只提示类目（词库未设为剪）：" + "/".join(cats)
         cut_sec = round(sum(round(float(b) - float(a), 2) for a, b in ranges), 2)
-        mode = "词级"
-        if ranges and len(ranges) == 1:
+        mode = "整句+字幕余量" if whole else "词级"
+        if ranges and len(ranges) == 1 and not whole:
             a, b = ranges[0]
             if abs(float(a) - float(h["start"])) < 0.12 and abs(float(b) - float(h["end"])) < 0.12:
                 mode = "整句"
@@ -2158,7 +2292,9 @@ def worker_fast(files, opts):
             hits, ai_meta = find_bad_with_ai(segs)
             rep["ai"] = ai_meta
             rep["hits"] = [{k: v for k, v in h.items() if k != "wt"} for h in hits]
-            edl = build_decision_list(hits, opts.get("do_cut", True))
+            whole = bool(opts.get("whole_cut", True))
+            edl = build_decision_list(hits, opts.get("do_cut", True),
+                                      whole=whole, pad=SUBTITLE_PAD if whole else 0.0)
             rep["edl"] = edl
             rep["mode"] = "fast"
             rep["src_dur"] = round(duration(path), 1)
@@ -2172,13 +2308,22 @@ def worker_fast(files, opts):
                 cp = os.path.join(tmp, base + "_fastcut.mp4")
                 rep["cut"] = cut_video(work, cp, cuts)
                 work = cp
+                if opts.get("subtitle_clean", True):
+                    cleaned, msg = clean_burned_subtitles(
+                        work, segs, cuts, rep["src_dur"], tmp, opts.get("erase_mode", "crop"))
+                    if cleaned != work:
+                        rep["subtitle_clean"] = msg
+                        log("  " + msg)
+                        work = cleaned
                 subprocess.run([FFMPEG, "-y", "-i", work, "-c", "copy",
                                 "-movflags", "+faststart", out],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-                try:
-                    os.remove(cp)
-                except Exception:
-                    pass
+                for p in (cp, os.path.join(tmp, "_sub_erase.mp4"), os.path.join(tmp, "_sub_reburn.mp4")):
+                    try:
+                        if os.path.exists(p):
+                            os.remove(p)
+                    except Exception:
+                        pass
             else:
                 ensure_916(path, out)
             rep["out"] = os.path.basename(out)
@@ -2328,7 +2473,9 @@ def worker_dedup(files, opts):
                 hits, ai_meta = find_bad_with_ai(segs)
                 rep["ai"] = ai_meta
                 rep["hits"] = [{k: v for k, v in h.items() if k != "wt"} for h in hits]
-                edl = build_decision_list(hits, opts.get("do_cut", True))
+                whole = bool(opts.get("whole_cut", True))
+                edl = build_decision_list(hits, opts.get("do_cut", True),
+                                          whole=whole, pad=SUBTITLE_PAD if whole else 0.0)
                 rep["edl"] = edl
                 rep["mode"] = "dedup"
                 rep["src_dur"] = round(duration(path), 1)
@@ -2341,6 +2488,13 @@ def worker_dedup(files, opts):
                 if cuts:
                     rep["cut"] = cut_video(work, cp, cuts)
                     work = cp
+                    if opts.get("subtitle_clean", True):
+                        cleaned, msg = clean_burned_subtitles(
+                            work, segs, cuts, rep["src_dur"], tmp, opts.get("erase_mode", "crop"))
+                        if cleaned != work:
+                            rep["subtitle_clean"] = msg
+                            log("  " + msg)
+                            work = cleaned
             if not DEDUP or not os.path.exists(DEDUP):
                 raise RuntimeError("缺少去重脚本 tools/dedup_av.py")
             log("  强去重中（裁切/调色/颗粒/扫光/变速）...")
@@ -2362,11 +2516,12 @@ def worker_dedup(files, opts):
             log_progress(i, n, name, t0, t_item=rep["secs"])
             log(f"  失败原因: {str(e)[:140]}")
         finally:
-            try:
-                if os.path.exists(cp):
-                    os.remove(cp)
-            except Exception:
-                pass
+            for p in (cp, os.path.join(tmp, "_sub_erase.mp4"), os.path.join(tmp, "_sub_reburn.mp4")):
+                try:
+                    if os.path.exists(p):
+                        os.remove(p)
+                except Exception:
+                    pass
         with LOCK:
             TASK["results"].append(rep)
             TASK["done"] = i
@@ -2506,7 +2661,7 @@ def worker_recut(task):
                 forced = [c for c in (h.get("cats") or []) if WORDS_CUT.get(c)]
                 h["cut_cats"] = forced or list(h.get("cats") or [])
                 h["manual"] = "cut"
-        edl = build_decision_list(hits, True)
+        edl = build_decision_list(hits, True, whole=True, pad=SUBTITLE_PAD)
         rep["hits"] = [{k: v for k, v in h.items() if k != "wt"} for h in hits]
         # 手动点选 = 继承上次的（未被改判保留）+ 这次新点的
         manual_raw = []
@@ -2531,13 +2686,14 @@ def worker_recut(task):
                 return best
 
             for k, (a, b) in enumerate(manual_cuts):
+                ca, cb = max(0.0, round(a - SUBTITLE_PAD, 2)), round(b + SUBTITLE_PAD, 2)
                 edl.append({
                     "idx": MANUAL_IDX_BASE + k, "start": a, "end": b,
                     "text": _line_at(a, b) or ("%.1fs-%.1fs" % (a, b)),
                     "cats": ["手动点选"], "words": [], "level": "人工",
                     "decision": "cut", "reason": "你手动点选：这句要剪掉",
-                    "manual": "cut", "ranges": [[a, b]],
-                    "cut_sec": round(b - a, 2), "mode": "整句",
+                    "manual": "cut", "ranges": [[ca, cb]],
+                    "cut_sec": round(cb - ca, 2), "mode": "整句+字幕余量",
                 })
             rep["manual_cuts"] = [[a, b] for a, b in manual_cuts]
             log("  逐句手动点选：剪除 %d 句" % len(manual_cuts))
@@ -2552,6 +2708,13 @@ def worker_recut(task):
         if cuts:
             rep["cut"] = cut_video(work, cp, cuts)
             work = cp
+            if task.get("subtitle_clean", True):
+                cleaned, msg = clean_burned_subtitles(
+                    work, segs, cuts, rep["src_dur"], tmp, task.get("erase_mode", "crop"))
+                if cleaned != work:
+                    rep["subtitle_clean"] = msg
+                    log("  " + msg)
+                    work = cleaned
         target = _recut_target_path(base, mode, (prev or {}).get("out") or "", out_dir)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         render_path = os.path.join(os.path.dirname(target), base + "._recut_tmp.mp4")
@@ -2599,7 +2762,8 @@ def worker_recut(task):
         rep["status"] = "失败"
         rep["err"] = str(e)[:200]
     finally:
-        for fp in (cp, render_path):
+        for fp in (cp, render_path, os.path.join(tmp, "_sub_erase.mp4"),
+                   os.path.join(tmp, "_sub_reburn.mp4")):
             try:
                 if fp and os.path.exists(fp):
                     os.remove(fp)
@@ -3037,7 +3201,10 @@ class H(BaseHTTPRequestHandler):
             if engine not in ("sensevoice", "small"):
                 engine = "sensevoice"
             opts = {"engine": engine, "do_cut": bool(data.get("do_cut", True)),
-                    "suffix": "_已清理"}
+                    "suffix": "_已清理",
+                    "whole_cut": bool(data.get("whole_cut", True)),
+                    "subtitle_clean": bool(data.get("subtitle_clean", True)),
+                    "erase_mode": data.get("erase_mode", "crop")}
             n = len(files)
             threading.Thread(target=worker_fast, args=(files, opts), daemon=True).start()
             self._json({"ok": True, "msg": f"已启动极速去违规词：{n} 条（{engine}）"})
@@ -3061,7 +3228,10 @@ class H(BaseHTTPRequestHandler):
                 mode = "aggressive"
             opts = {"engine": engine, "mode": mode,
                     "do_cut": bool(data.get("do_cut", True)),
-                    "suffix": "_强去重"}
+                    "suffix": "_强去重",
+                    "whole_cut": bool(data.get("whole_cut", True)),
+                    "subtitle_clean": bool(data.get("subtitle_clean", True)),
+                    "erase_mode": data.get("erase_mode", "crop")}
             n = len(files)
             threading.Thread(target=worker_dedup, args=(files, opts), daemon=True).start()
             self._json({"ok": True, "msg": f"已启动强去重：{n} 条（{mode}）"})
@@ -3089,7 +3259,9 @@ class H(BaseHTTPRequestHandler):
             if engine not in ("sensevoice", "small"):
                 engine = "sensevoice"
             task = {"name": name, "decisions": decisions, "manual_cuts": manual_cuts,
-                    "mode": mode, "engine": engine, "out_dir": DEFAULT["out"]}
+                    "mode": mode, "engine": engine, "out_dir": DEFAULT["out"],
+                    "subtitle_clean": bool(data.get("subtitle_clean", True)),
+                    "erase_mode": data.get("erase_mode", "crop")}
             threading.Thread(target=worker_recut, args=(task,), daemon=True).start()
             n_chg = len(decisions) + len(manual_cuts)
             self._json({"ok": True, "msg": f"已提交重剪：{name[:26]}（{n_chg} 处改动）"})
@@ -3191,6 +3363,10 @@ class H(BaseHTTPRequestHandler):
                 DEFAULT["ai_key"] = str(data.get("ai_key") or "").strip()
             if "ai_model" in data:
                 DEFAULT["ai_model"] = str(data.get("ai_model") or "").strip()
+            if "subtitle_clean" in data:
+                DEFAULT["subtitle_clean"] = bool(data["subtitle_clean"])
+            if "erase_mode" in data:
+                DEFAULT["erase_mode"] = str(data.get("erase_mode") or "crop")
             save_cfg()
             self._json({"ok": True, "cfg": DEFAULT})
         elif p == "/api/open":

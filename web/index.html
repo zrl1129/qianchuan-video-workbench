@@ -421,6 +421,10 @@
             <button class="btn ghost sm" onclick="testAI()" title="测试 AI 密钥是否可用">🔌 测试</button>
             <button class="btn ghost sm" onclick="openLearned()" title="看看 AI 自己学习到的最新合规规则">📚 看AI学的规则</button>
           </div>
+          <div class="ai-row" id="subRow" style="margin-top:-6px">
+            <label class="chip on" id="chip-subclean"><input type="checkbox" id="subtitle_clean" checked><span class="box"></span>🧹 整句剪 + 擦除画面残留字幕并重配（防字幕残留，推荐）</label>
+            <select id="erase_mode" onchange="saveCfg()" title="画面旧字幕擦除方式"><option value="crop">裁掉字幕带（最干净，推荐）</option><option value="delogo">模糊填充（保留原构图）</option></select>
+          </div>
           <div class="prog-wrap" id="progWrap"><div class="prog" id="prog"></div></div>
         </section>
       </div>
@@ -698,6 +702,8 @@ async function loadVideos(){
     $('extra_keywords').value=cfg.extra_keywords||'';
     if(cfg.auto_fix!==undefined){$('auto_fix').checked=!!cfg.auto_fix;$('chip-fix').classList.toggle('on',!!cfg.auto_fix)}
     if(cfg.ai_audit!==undefined){$('ai_audit').checked=!!cfg.ai_audit;$('chip-ai').classList.toggle('on',!!cfg.ai_audit)}
+    if(cfg.subtitle_clean!==undefined){$('subtitle_clean').checked=!!cfg.subtitle_clean;$('chip-subclean').classList.toggle('on',!!cfg.subtitle_clean)}
+    if(cfg.erase_mode)$('erase_mode').value=cfg.erase_mode;
     renderVideos();pollStatus();autoTestAI();
   }catch(e){toast('加载失败: '+e.message)}
 }
@@ -779,7 +785,8 @@ async function startFast(){
   const payload={files,src:$('src').value,out:$('out').value,
     engine:$('fast_engine').value,
     extra_keywords:$('extra_keywords').value||'',
-    do_cut:true};
+    do_cut:true,whole_cut:true,
+    subtitle_clean:$('subtitle_clean').checked,erase_mode:$('erase_mode').value};
   try{
     const d=await fetch('/api/fast/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json());
     if(!d.ok){toast(d.msg||'启动失败');return}
@@ -796,7 +803,8 @@ async function startDedup(){
   const payload={files,src:$('src').value,out:$('out').value,
     engine:$('fast_engine').value,
     extra_keywords:$('extra_keywords').value||'',
-    mode:'aggressive',do_cut:true};
+    mode:'aggressive',do_cut:true,whole_cut:true,
+    subtitle_clean:$('subtitle_clean').checked,erase_mode:$('erase_mode').value};
   try{
     const d=await fetch('/api/dedup/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(r=>r.json());
     if(!d.ok){toast(d.msg||'启动失败');return}
@@ -835,7 +843,8 @@ async function openFolder(which){
 async function saveCfg(){
   // 改完立刻存盘，刷新页面不会还原
   const payload={src:$('src').value.trim(),out:$('out').value.trim(),mode:$('mode').value,
-    extra_keywords:$('extra_keywords').value,auto_fix:$('auto_fix').checked,ai_audit:$('ai_audit').checked};
+    extra_keywords:$('extra_keywords').value,auto_fix:$('auto_fix').checked,ai_audit:$('ai_audit').checked,
+    subtitle_clean:$('subtitle_clean').checked,erase_mode:$('erase_mode').value};
   try{
     const d=await (await fetch('/api/save-cfg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
     if(d.ok){ videos=d.videos||videos; renderVideos(); toast('设置已保存'); }
@@ -1068,7 +1077,7 @@ async function recut(name,mode){
   if(!decisions.length){toast('还没有改动任何一句');return;}
   try{
     const d=await fetch('/api/recut',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name,decisions,mode})}).then(r=>r.json());
+      body:JSON.stringify({name,decisions,mode,subtitle_clean:$('subtitle_clean').checked,erase_mode:$('erase_mode').value})}).then(r=>r.json());
     toast(d.msg||'已提交重剪');
     if(d.ok){REDECISIONS[name]={};setBusy(true);pollStatus();}
   }catch(e){toast('重剪提交失败：'+e.message)}
@@ -1210,6 +1219,7 @@ function renderReport(res){
 }
 chipBind('chip-cut','do_cut');chipBind('chip-dedup','do_dedup');chipBind('chip-fix','auto_fix');chipBind('chip-frame','frame_ocr');
 chipBind('chip-sub','add_subtitle');chipBind('chip-bgm','add_bgm');chipBind('chip-cover','make_cover');chipBind('chip-cleandedup','clean_dedup');
+chipBind('chip-subclean','subtitle_clean');$('subtitle_clean').onchange=()=>{chipBind('chip-subclean','subtitle_clean');saveCfg()};
 chipBind('chip-ai','ai_audit');$('ai_audit').onchange=()=>{chipBind('chip-ai','ai_audit');saveCfg()};
 async function testAI(){
   const st=$('aiStatus');st.className='ai-status';st.textContent='测试中…';

@@ -8,5 +8,7 @@
   "extra_keywords": "",
   "ai_audit": true,
   "ai_key": "",
-  "ai_model": "glm-4-flash-250414"
+  "ai_model": "glm-4-flash-250414",
+  "subtitle_clean": true,
+  "erase_mode": "crop"
 }
