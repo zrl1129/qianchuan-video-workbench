@@ -10,5 +10,6 @@
   "ai_key": "",
   "ai_model": "glm-4-flash-250414",
   "subtitle_clean": true,
-  "erase_mode": "crop"
+  "erase_mode": "crop",
+  "clean_erase_mode": "crop"
 }

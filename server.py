@@ -40,6 +40,7 @@ DEFAULT = {
     "ai_model": "glm-4-flash-250414",
     "subtitle_clean": True,
     "erase_mode": "crop",
+    "clean_erase_mode": "crop",
 }
 
 # 违禁词库从 words.json 读取，可在网页里编辑，不再写死在代码里
@@ -3367,6 +3368,8 @@ class H(BaseHTTPRequestHandler):
                 DEFAULT["subtitle_clean"] = bool(data["subtitle_clean"])
             if "erase_mode" in data:
                 DEFAULT["erase_mode"] = str(data.get("erase_mode") or "crop")
+            if "clean_erase_mode" in data:
+                DEFAULT["clean_erase_mode"] = str(data.get("clean_erase_mode") or "crop")
             save_cfg()
             self._json({"ok": True, "cfg": DEFAULT})
         elif p == "/api/open":
